@@ -15,6 +15,7 @@ import { useInstallPrompt } from '@/components/tracker/use-install-prompt'
 import { useHomeScreenBadge } from '@/components/tracker/use-home-screen-badge'
 import { useHydrated, useTrackerStore } from '@/lib/store'
 import { getTodayStr } from '@/lib/tracker/dates'
+import { applyStartupIntent } from '@/lib/tracker/startup-intent'
 import { generatePalette, applyPalette, resetPalette } from '@/lib/tracker/dynamic-color'
 import { CelebrationBurst } from '@/components/tracker/expressive'
 import { cn } from '@/lib/utils'
@@ -34,8 +35,7 @@ function AppInner() {
   // #21 Celebration burst — fires on milestone crossing
   const [celebration, setCelebration] = React.useState<{ trigger: boolean; x: number; y: number }>({ trigger: false, x: 0, y: 0 })
   React.useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail
+    const handler = () => {
       setCelebration({ trigger: true, x: window.innerWidth / 2, y: window.innerHeight / 2 })
       setTimeout(() => setCelebration({ trigger: false, x: 0, y: 0 }), 1000)
     }
@@ -46,6 +46,7 @@ function AppInner() {
   // #2 Predictive back — drag from left edge to go back to Today
   const [backDrag, setBackDrag] = React.useState(0)
   const backStartX = React.useRef<number | null>(null)
+  const backDragRef = React.useRef(0)
   React.useEffect(() => {
     const onStart = (e: TouchEvent) => {
       if (e.touches[0].clientX < 24 && view !== 'today') {
@@ -55,10 +56,13 @@ function AppInner() {
     const onMove = (e: TouchEvent) => {
       if (backStartX.current === null) return
       const delta = e.touches[0].clientX - backStartX.current
-      if (delta > 0) setBackDrag(Math.min(delta, 120))
+      const nextDrag = Math.max(0, Math.min(delta, 120))
+      backDragRef.current = nextDrag
+      setBackDrag(nextDrag)
     }
     const onEnd = () => {
-      if (backDrag > 60) setView('today')
+      if (backDragRef.current > 60) setView('today')
+      backDragRef.current = 0
       setBackDrag(0)
       backStartX.current = null
     }
@@ -81,23 +85,26 @@ function AppInner() {
     }
   }, [seedColor])
 
-  // Mark onboarding complete on first mount (we don't have an onboarding flow
-  // right now; this keeps existing users from seeing any first-run UI).
-  React.useEffect(() => {
-    const s = useTrackerStore.getState()
-    if (!s.settings.onboardingComplete) s.completeOnboarding()
-  }, [])
-
-  // Apply saved default view once after mount.
+  // Explicit home-screen shortcut intent takes precedence over the saved view.
   const didInit = React.useRef(false)
   React.useEffect(() => {
     if (didInit.current) return
     didInit.current = true
-    const s = useTrackerStore.getState()
-    if (s.settings.defaultView && s.settings.defaultView !== view) {
-      setView(s.settings.defaultView)
+
+    const settings = useTrackerStore.getState().settings
+    const intent = applyStartupIntent(window.location.search, settings.defaultView || 'today', {
+      setView,
+      openNote,
+      today: getTodayStr(),
+    })
+
+    if (intent) {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('view')
+      url.searchParams.delete('action')
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
     }
-  }, [setView, view])
+  }, [openNote, setView])
 
   // Collapsing app bar — title grows when scrolled to top
   const [scrolled, setScrolled] = React.useState(false)

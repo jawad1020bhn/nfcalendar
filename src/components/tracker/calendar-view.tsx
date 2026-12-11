@@ -3,10 +3,13 @@
 import * as React from 'react'
 import { useTrackerStore, escalateSlips } from '@/lib/store'
 import { MONTHS, DAYS_OF_WEEK, MILESTONES, type DayState } from '@/lib/tracker/types'
+import { canMarkSlip } from '@/lib/tracker/stats'
+import { useCalendarCellInteraction } from './use-calendar-cell-interaction'
 import { getDaysInMonth, getFirstDayOfMonth, getTodayStr, parseDateStr, dateKey } from '@/lib/tracker/dates'
 import { useAppUI } from './app-ui-context'
 import { hapticLight, hapticSuccess } from './ripple'
 import { cn } from '@/lib/utils'
+import { ExpressivePageHeader } from './expressive-primitives'
 import { ChevronLeft, ChevronRight, Check, Minus, X, Pencil } from 'lucide-react'
 
 export function CalendarView() {
@@ -26,7 +29,10 @@ export function CalendarView() {
   const thisMonth = new Date().getMonth()
 
   const [month, setMonth] = React.useState(thisMonth)
-  const [selectedDate, setSelectedDate] = React.useState<string | null>(null)
+  // Keep a day's direct mark and journal actions visible on first entry.
+  const [selectedDate, setSelectedDate] = React.useState<string | null>(
+    year === thisYear && month === thisMonth ? todayStr : dateKey(year, month, 1),
+  )
   const [animDir, setAnimDir] = React.useState<'left' | 'right' | 'none'>('none')
 
   const touchStartX = React.useRef<number | null>(null)
@@ -35,7 +41,11 @@ export function CalendarView() {
   const goPrev = React.useCallback(() => {
     setAnimDir('right'); hapticLight()
     setTimeout(() => {
-      if (month === 0) { setYear(year - 1); setMonth(11) } else setMonth(month - 1)
+      const nextYear = month === 0 ? year - 1 : year
+      const nextMonth = month === 0 ? 11 : month - 1
+      setYear(nextYear)
+      setMonth(nextMonth)
+      setSelectedDate(dateKey(nextYear, nextMonth, 1))
       setAnimDir('none')
     }, 150)
   }, [month, year, setYear])
@@ -44,7 +54,11 @@ export function CalendarView() {
     if (year >= thisYear && month >= thisMonth) return
     setAnimDir('left'); hapticLight()
     setTimeout(() => {
-      if (month === 11) { setYear(year + 1); setMonth(0) } else setMonth(month + 1)
+      const nextYear = month === 11 ? year + 1 : year
+      const nextMonth = month === 11 ? 0 : month + 1
+      setYear(nextYear)
+      setMonth(nextMonth)
+      setSelectedDate(dateKey(nextYear, nextMonth, 1))
       setAnimDir('none')
     }, 150)
   }, [month, year, thisYear, thisMonth, setYear])
@@ -54,29 +68,22 @@ export function CalendarView() {
     if (touchStartX.current === null || touchStartY.current === null) return
     const dx = touchStartX.current - e.changedTouches[0].clientX
     const dy = touchStartY.current - e.changedTouches[0].clientY
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) { dx > 0 ? goNext() : goPrev() }
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) {
+      if (dx > 0) goNext()
+      else goPrev()
+    }
     touchStartX.current = null; touchStartY.current = null
   }
 
-  const tapTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
-  const lastTapRef = React.useRef<{ date: string; time: number } | null>(null)
-  const longPressRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const handleCellTap = (dateStr: string) => {
-    if (dateStr > todayStr) return
-    const now = Date.now()
-    const last = lastTapRef.current
-    if (last && last.date === dateStr && now - last.time < 300) {
-      if (tapTimeoutRef.current) clearTimeout(tapTimeoutRef.current)
-      if (longPressRef.current) clearTimeout(longPressRef.current)
-      lastTapRef.current = null; hapticLight(); openNote(dateStr); return
-    }
-    lastTapRef.current = { date: dateStr, time: now }
-    longPressRef.current = setTimeout(() => { hapticLight(); setSelectedDate(selectedDate === dateStr ? null : dateStr) }, 500)
-    if (tapTimeoutRef.current) clearTimeout(tapTimeoutRef.current)
-    tapTimeoutRef.current = setTimeout(() => { tapTimeoutRef.current = null; hapticSuccess(); cycleDay(dateStr) }, 300)
-  }
-  const handleCellTouchEnd = () => { if (longPressRef.current) clearTimeout(longPressRef.current) }
+  const cellInteraction = useCalendarCellInteraction({
+    today: todayStr,
+    onMark: (dateStr) => { hapticSuccess(); cycleDay(dateStr) },
+    onOpenNote: (dateStr) => { hapticLight(); openNote(dateStr) },
+    onSelect: (dateStr) => {
+      hapticLight()
+      setSelectedDate(dateStr)
+    },
+  })
 
   const getStreakDay = (dStr: string): number => {
     const state = entries[dStr]
@@ -113,30 +120,22 @@ export function CalendarView() {
   const isCurrentMonth = year === thisYear && month === thisMonth
 
   // Check if slip is allowed for the selected date (no slip/relapse in previous 7 days)
-  const canSlipSelected = React.useMemo(() => {
-    if (!selectedDate) return true
-    const target = parseDateStr(selectedDate)
-    if (!target) return true
-    for (let i = 1; i <= 7; i++) {
-      const d = new Date(target)
-      d.setDate(d.getDate() - i)
-      const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-      if (entries[dStr] === 2 || entries[dStr] === 3) return false
-    }
-    return true
-  }, [selectedDate, entries])
+  const canSlipSelected = React.useMemo(
+    () => !selectedDate || canMarkSlip(entries, selectedDate),
+    [selectedDate, entries],
+  )
 
   return (
     <div className="flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6">
       {/* Left pane: header + calendar + legend + summary + tip */}
       <div className="flex flex-col">
-      {/* Header */}
-      <div className="animate-m3-stagger px-3 pt-2 pb-4">
-        <div className="flex items-end justify-between">
-          <div>
-            <p className="m3-label-small text-on-surface-variant mb-0.5">{year}</p>
-            <h1 className="font-display m3-display-small text-on-surface leading-none">{MONTHS[month]}</h1>
-          </div>
+      {/* Page identity, active month, and month navigation stay together. */}
+      <ExpressivePageHeader
+        className="calendar-page-header animate-m3-stagger px-3 pt-2 pb-4"
+        eyebrow={`${MONTHS[month]} ${year}`}
+        title="Calendar"
+        description="Your days, recorded with room for the whole story."
+        trailing={(
           <div className="flex gap-1">
             <button type="button" onClick={goPrev} className="m3-icon-btn" aria-label="Previous month">
               <ChevronLeft className="h-5 w-5" />
@@ -145,14 +144,14 @@ export function CalendarView() {
               <ChevronRight className="h-5 w-5" />
             </button>
           </div>
-        </div>
-        <div className="mt-3 flex items-center gap-3">
+        )}
+      />
+      <div className="calendar-month-progress mx-3 mb-4 flex items-center gap-3">
           <div className="m3-progress-track h-1.5 flex-1">
             <div className="m3-progress-fill h-full" style={{ width: `${monthCleanPct}%`, background: 'linear-gradient(90deg, var(--success), var(--primary))' }} />
           </div>
           <span className="m3-label-small text-on-surface-variant tabular-nums">{monthCleanPct}%</span>
         </div>
-      </div>
 
       {/* Calendar grid — minimal padding for max circle size */}
       <div
@@ -185,10 +184,10 @@ export function CalendarView() {
               <div key={i} className="relative flex items-center justify-center">
                 <button
                   type="button"
-                  onClick={() => handleCellTap(dStr)}
-                  onTouchEnd={handleCellTouchEnd}
+                  {...cellInteraction(dStr)}
                   onContextMenu={(e) => { e.preventDefault(); hapticLight(); setSelectedDate(isSelected ? null : dStr) }}
                   aria-label={`${MONTHS[month]} ${day}${state ? `, ${['', 'clean', 'slip', 'relapse'][state]}` : ''}${hasNote ? ', has note' : ''}`}
+                  aria-pressed={isSelected}
                   className={cn(
                     'day-cell-m3',
                     state === 1 && 'is-clean',
@@ -283,12 +282,12 @@ export function CalendarView() {
       {/* Bottom */}
       <div className="mt-6 px-4 pb-4">
         {!isCurrentMonth && (
-          <button type="button" onClick={() => { hapticLight(); setYear(thisYear); setMonth(thisMonth) }} className="m3-pill-btn m3-pill-btn-tonal mx-auto mb-4">
+          <button type="button" onClick={() => { hapticLight(); setYear(thisYear); setMonth(thisMonth); setSelectedDate(todayStr) }} className="m3-pill-btn m3-pill-btn-tonal mx-auto mb-4">
             Jump to today
           </button>
         )}
         <p className="text-center m3-body-small text-on-surface-variant lg:hidden">
-          Tap to cycle, double-tap for note, long-press for details, swipe to navigate
+          Choose a day to see mark and journal actions here. Swipe or use the arrows to change months.
         </p>
       </div>
       </div>
@@ -371,7 +370,7 @@ function DayDetailCard({
   onClose: () => void
 }) {
   return (
-    <div className="m3-card p-5" style={{ background: 'var(--surface-container-high)' }}>
+    <div className="calendar-day-detail m3-card p-5" style={{ background: 'var(--surface-container-high)' }}>
       <div className="mb-4 flex items-center justify-between">
         <div>
           <p className="m3-label-small text-on-surface-variant">
@@ -435,23 +434,26 @@ function DayDetailCard({
 
       <div className="grid grid-cols-3 gap-2">
         <button type="button" onClick={() => { hapticSuccess(); setDay(selectedDate, 1) }}
+          aria-pressed={selectedEntry === 1}
           className={cn('m3-pill-btn', selectedEntry === 1 ? 'm3-pill-btn-success' : 'm3-pill-btn-outlined')} style={{ minHeight: '48px' }}>
           <Check className="h-4 w-4" /> Clean
         </button>
         <button type="button"
           onClick={() => { if (canSlipSelected) { hapticSuccess(); setDay(selectedDate, 2) } }}
           disabled={!canSlipSelected}
+          aria-pressed={selectedEntry === 2}
           className={cn('m3-pill-btn', selectedEntry === 2 ? 'm3-pill-btn-slip' : 'm3-pill-btn-outlined', !canSlipSelected && 'opacity-40 cursor-not-allowed')} style={{ minHeight: '48px' }}>
           <Minus className="h-4 w-4" /> {canSlipSelected ? 'Slip' : 'Locked'}
         </button>
         <button type="button" onClick={() => { hapticSuccess(); setDay(selectedDate, 3) }}
+          aria-pressed={selectedEntry === 3}
           className={cn('m3-pill-btn', selectedEntry === 3 ? 'm3-pill-btn-danger' : 'm3-pill-btn-outlined')} style={{ minHeight: '48px' }}>
           <X className="h-4 w-4" /> Relapse
         </button>
       </div>
       <button type="button" onClick={() => { hapticLight(); openNote(selectedDate); onClose() }}
         className="m3-pill-btn m3-pill-btn-text w-full mt-2" style={{ minHeight: '48px' }}>
-        <Pencil className="h-4 w-4" /> Edit note
+        <Pencil className="h-4 w-4" /> {selectedNote?.trim() ? 'Edit note' : 'Add note'}
       </button>
     </div>
   )

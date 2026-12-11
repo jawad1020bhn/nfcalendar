@@ -8,8 +8,8 @@ import { useTrackerUI } from './app-ui-context'
 import { Wind, Waves, Compass, Plus, Sparkles, BookOpen, ArrowRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-// Sobriety "savings" — rough industry estimates for motivation only
-const AVG_MIN_PER_RELAPSE = 20 // minutes lost to the act + scrolling
+// Illustrative estimate only; time is not measured by the app.
+const ESTIMATED_MINUTES_PER_RUN_DAY = 20
 
 // Get the Monday of the current week
 const getMondayOfWeek = (date: Date): Date => {
@@ -36,10 +36,9 @@ export function TodayPanel() {
 
   const affirmation = React.useMemo(() => getDailyAffirmation(), [])
 
-  // Sobriety calculator — time "reclaimed" (rough estimate)
-  const minutesSaved = streak * AVG_MIN_PER_RELAPSE
-  const hoursSaved = Math.floor(minutesSaved / 60)
-  const minsRemainder = minutesSaved % 60
+  const illustrativeMinutes = streak * ESTIMATED_MINUTES_PER_RUN_DAY
+  const illustrativeHours = Math.floor(illustrativeMinutes / 60)
+  const illustrativeRemainder = illustrativeMinutes % 60
 
   // Check if this week's reflection is due
   const reflectionDue = React.useMemo(() => {
@@ -48,8 +47,8 @@ export function TodayPanel() {
     return !hasThisWeek
   }, [reflections])
 
-  // "Brain rewiring" progress (90 days = typical dopamine reset window)
-  const rewiringPct = Math.min(100, (streak / 90) * 100)
+  // Personal milestone marker only; not a clinical recovery timeline.
+  const horizonPct = Math.min(100, (streak / 90) * 100)
 
   const todayStr = getTodayStr()
   const todayState = entries[todayStr] ?? 0
@@ -103,7 +102,7 @@ export function TodayPanel() {
 
         <div className="relative flex items-start justify-between">
           <div>
-            <span className="label-caps">Current streak</span>
+            <span className="label-caps">Current run</span>
             <div className="mt-1 flex items-baseline gap-3">
               <span
                 className="stat-numeral animate-number-pop text-6xl sm:text-7xl"
@@ -133,26 +132,24 @@ export function TodayPanel() {
           </div>
         </div>
 
-        {/* Brain rewiring progress */}
+        <p className="mt-2 text-xs text-dim">This run counts clean and slip marks; one unmarked day may be bridged.</p>
+
+        {/* Personal milestone progress */}
         <div className="mt-5">
           <div className="flex items-center justify-between text-xs">
-            <span className="label-caps">90-day rewiring</span>
-            <span className="label-caps">{Math.round(rewiringPct)}%</span>
+            <span className="label-caps">90-day personal milestone</span>
+            <span className="label-caps">{Math.round(horizonPct)}%</span>
           </div>
           <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-hairline">
             <div
               className="h-full rounded-full transition-all duration-700"
               style={{
-                width: `${rewiringPct}%`,
+                width: `${horizonPct}%`,
                 background: 'linear-gradient(90deg, var(--success) 0%, var(--gold) 100%)',
               }}
             />
           </div>
-          <p className="mt-1 text-[0.65rem] text-dim">
-            {streak >= 90
-              ? "You've passed the typical dopamine reset window."
-              : `${90 - streak} day${90 - streak === 1 ? '' : 's'} to typical dopamine reset.`}
-          </p>
+          <p className="mt-1 text-[0.65rem] text-dim">Personal milestone only — not a medical or recovery timeline.</p>
         </div>
 
         {/* Affirmation */}
@@ -171,9 +168,9 @@ export function TodayPanel() {
         <span className="label-caps">Reclaimed this streak</span>
         <div className="mt-2 space-y-3">
           <Metric
-            label="Time saved"
-            value={hoursSaved > 0 ? `${hoursSaved}h ${minsRemainder}m` : `${minsRemainder}m`}
-            sub="~20 min per avoided relapse"
+            label="Illustrative time"
+            value={illustrativeHours > 0 ? `${illustrativeHours}h ${illustrativeRemainder}m` : `${illustrativeRemainder}m`}
+            sub="Rough estimate, not measured savings"
           />
           <Metric
             label="Days clean (all-time)"

@@ -32,9 +32,6 @@ export function BreathingSheet() {
     return () => clearInterval(interval)
   }, [running])
 
-  React.useEffect(() => {
-    setRunning(false); setPhaseIdx(0); setSecondsLeft(PHASES[0].duration); setCycles(0)
-  }, [])
 
   const phase = PHASES[phaseIdx]
   const scale = phase.key === 'inhale' ? 1.4 : phase.key === 'exhale' ? 0.65 : phase.key === 'hold1' ? 1.4 : 0.65

@@ -2,14 +2,15 @@
 
 import * as React from 'react'
 import { useTrackerStore, escalateSlips } from '@/lib/store'
-import { calculateStats, getCurrentStreak, getAllStreakLengths } from '@/lib/tracker/stats'
+import { calculateStats, getCurrentStreak } from '@/lib/tracker/stats'
 import { MILESTONES } from '@/lib/tracker/types'
 import { cn } from '@/lib/utils'
 import { Download } from 'lucide-react'
 import { toast } from 'sonner'
 
 type Theme = 'archival' | 'gallery' | 'solstice'
-type Period = { type: 'year'; month: -1 } | { type: 'month'; month: number }
+type PosterToggleKey = 'includeStats' | 'includeNotes' | 'includeMilestones' | 'includeLegend'
+type PosterConfig = Record<PosterToggleKey, boolean> & { theme: Theme; month: number }
 
 const PALETTES: Record<Theme, { bg: string; surface: string; ink: string; dim: string; success: string; slip: string; fail: string; gold: string; primary: string }> = {
   archival: { bg: '#0E1512', surface: '#161D1A', ink: '#DFE4E0', dim: '#889390', success: '#2E7D5B', slip: '#D4823A', fail: '#C9412F', gold: '#F5C247', primary: '#6ED69E' },
@@ -26,7 +27,7 @@ export function PosterSheet() {
   const notes = useTrackerStore((s) => s.notes)
   const entries = React.useMemo(() => escalateSlips(rawEntries), [rawEntries])
 
-  const [config, setConfig] = React.useState({
+  const [config, setConfig] = React.useState<PosterConfig>({
     includeStats: true,
     includeNotes: true,
     includeLegend: true,
@@ -467,33 +468,41 @@ export function PosterSheet() {
       {/* Composition toggles */}
       <div className="m3-card mb-3 p-4">
         <p className="mb-3 m3-label-medium uppercase text-on-surface-variant">Composition</p>
-        {[
+        {([
           { key: 'includeStats', label: 'Summary stats' },
           { key: 'includeNotes', label: 'Note indicators' },
           { key: 'includeMilestones', label: 'Milestone badges' },
           { key: 'includeLegend', label: 'Color legend' },
-        ].map((it) => (
-          <div
-            key={it.key}
-            className="flex cursor-pointer items-center justify-between gap-3 py-2"
-            onClick={() => setConfig({ ...config, [it.key]: !(config as any)[it.key] })}
-          >
-            <span className="text-sm text-on-surface">{it.label}</span>
-            <div
-              className="relative h-6 w-11 shrink-0 rounded-full transition-colors"
-              style={{ background: (config as any)[it.key] ? 'var(--primary)' : 'var(--outline-variant)' }}
+        ] satisfies { key: PosterToggleKey; label: string }[]).map((item) => {
+          const checked = config[item.key]
+          return (
+            <button
+              key={item.key}
+              type="button"
+              role="switch"
+              aria-label={item.label}
+              aria-checked={checked}
+              className="flex w-full cursor-pointer items-center justify-between gap-3 border-0 bg-transparent px-0 py-2 text-left"
+              onClick={() => setConfig((current) => ({ ...current, [item.key]: !current[item.key] }))}
             >
+              <span className="text-sm text-on-surface">{item.label}</span>
               <span
-                className="absolute top-0.5 h-5 w-5 rounded-full transition-all"
-                style={{
-                  transform: (config as any)[it.key] ? 'translateX(22px)' : 'translateX(2px)',
-                  background: (config as any)[it.key] ? 'var(--on-primary)' : 'var(--on-surface-variant)',
-                  boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
-                }}
-              />
-            </div>
-          </div>
-        ))}
+                aria-hidden="true"
+                className="relative h-6 w-11 shrink-0 rounded-full transition-colors"
+                style={{ background: checked ? 'var(--primary)' : 'var(--outline-variant)' }}
+              >
+                <span
+                  className="absolute top-0.5 h-5 w-5 rounded-full transition-all"
+                  style={{
+                    transform: checked ? 'translateX(22px)' : 'translateX(2px)',
+                    background: checked ? 'var(--on-primary)' : 'var(--on-surface-variant)',
+                    boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
+                  }}
+                />
+              </span>
+            </button>
+          )
+        })}
       </div>
 
       {/* Theme selector */}

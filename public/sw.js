@@ -1,11 +1,12 @@
 // Service Worker for Steady — M3 PWA
 // Strategies:
 //   - App shell: precache on install
-//   - Navigation: network-first → cache → offline page
+//   - Navigation: network-first → cache → app shell for root shortcuts → offline page
 //   - Static assets (JS/CSS/fonts): stale-while-revalidate
 //   - Images: cache-first
 
 const CACHE_VERSION = 'steady-v2'
+const CACHE_PREFIX = 'steady-'
 const APP_SHELL = [
   '/',
   '/offline.html',
@@ -26,96 +27,74 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((k) => k !== CACHE_VERSION)
-            .map((k) => caches.delete(k))
-        )
-      )
-      .then(() => self.clients.claim())
+    caches.keys().then((keys) => Promise.all(
+      keys
+        .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_VERSION)
+        .map((key) => caches.delete(key)),
+    )).then(() => self.clients.claim()),
   )
 })
+
+function fetchAndCache(request, shouldCache = (response) => response.ok) {
+  return fetch(request).then((response) => {
+    if (!shouldCache(response)) return response
+    return caches.open(CACHE_VERSION)
+      .then((cache) => cache.put(request, response.clone()))
+      .catch(() => {})
+      .then(() => response)
+  })
+}
+
+function keepAlive(event, promise) {
+  event.waitUntil(promise.then(() => undefined, () => undefined))
+}
 
 self.addEventListener('fetch', (event) => {
   const { request } = event
   if (request.method !== 'GET') return
 
   const url = new URL(request.url)
-
-  // Skip cross-origin (except Google Fonts for Material Symbols)
   const isSameOrigin = url.origin === self.location.origin
   const isGoogleFonts = url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com'
 
   if (!isSameOrigin && !isGoogleFonts) return
 
-  // Navigation requests: network-first → cache → offline page
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const copy = response.clone()
-          caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy))
-          return response
-        })
-        .catch(() =>
-          caches.match(request).then((r) => r || caches.match('/offline.html'))
-        )
-    )
+    const network = fetchAndCache(request)
+    keepAlive(event, network)
+    event.respondWith(network.catch(async () => {
+      const cached = await caches.match(request)
+      if (cached) return cached
+
+      // Manifest shortcuts to /?view=... should reopen the cached app shell offline.
+      if (isSameOrigin && url.pathname === '/' && url.search) {
+        const shell = await caches.match(`${url.origin}/`) || await caches.match('/')
+        if (shell) return shell
+      }
+      return caches.match('/offline.html')
+    }))
     return
   }
 
-  // Google Fonts: stale-while-revalidate
   if (isGoogleFonts) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        const fetchPromise = fetch(request).then((response) => {
-          if (response.ok) {
-            const copy = response.clone()
-            caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy))
-          }
-          return response
-        }).catch(() => cached)
-        return cached || fetchPromise
-      })
-    )
+    const update = fetchAndCache(request)
+    keepAlive(event, update)
+    event.respondWith(caches.match(request).then((cached) => cached || update))
     return
   }
 
-  // Static assets (JS, CSS, images): stale-while-revalidate
   if (request.destination === 'script' || request.destination === 'style' || request.destination === 'image') {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        const fetchPromise = fetch(request).then((response) => {
-          if (response.ok || response.type === 'opaque') {
-            const copy = response.clone()
-            caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy))
-          }
-          return response
-        }).catch(() => cached)
-        return cached || fetchPromise
-      })
-    )
+    const update = fetchAndCache(request, (response) => response.ok || response.type === 'opaque')
+    keepAlive(event, update)
+    event.respondWith(caches.match(request).then((cached) => cached || update))
     return
   }
 
-  // Default: network-first with cache fallback
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response.ok) {
-          const copy = response.clone()
-          caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy))
-        }
-        return response
-      })
-      .catch(() => caches.match(request))
-  )
+  const network = fetchAndCache(request)
+  keepAlive(event, network)
+  event.respondWith(network.catch(() => caches.match(request)))
 })
 
-// Handle messages from the page (e.g., skipWaiting for updates)
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting()

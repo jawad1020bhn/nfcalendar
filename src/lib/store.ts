@@ -5,6 +5,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { DayState, TAG_KEYWORD_MAP, AFFIRMATIONS, type Reflection } from './tracker/types'
 import { parseDateStr } from './tracker/dates'
+import { canMarkSlip } from './tracker/stats'
 
 export type { Reflection }
 
@@ -12,13 +13,14 @@ type Entries = Record<string, DayState>
 type Notes = Record<string, string>
 type Ratings = Record<string, { mood?: number; energy?: number; sleep?: number }>
 
+type UndoSnapshot = { date: string; previousState: DayState | undefined }
+
 type Settings = {
   showStreakNumbers: boolean
   showMilestoneToast: boolean
   showAchievementToast: boolean
   showReflectionReminder: boolean
   defaultView: 'calendar' | 'today'
-  onboardingComplete: boolean
   lastExportDate: string | null
   seedColor: string | null // hex color for dynamic color theming
 }
@@ -49,7 +51,6 @@ type TrackerState = {
   unlockAchievements: (ids: string[]) => void
   markMilestoneSeen: (value: number) => void
   setSettings: (partial: Partial<Settings>) => void
-  completeOnboarding: () => void
   saveReflection: (r: Reflection) => void
 
   // bulk
@@ -72,8 +73,7 @@ type TrackerState = {
     reflections: Reflection[]
   }
   resetAll: () => void
-  undoSnapshot: { entries: Entries; notes: Notes; ratings: Ratings } | null
-  snapshot: () => void
+  undoSnapshot: UndoSnapshot | null
   restoreSnapshot: () => void
 }
 
@@ -98,7 +98,6 @@ export const useTrackerStore = create<TrackerState>()(
         showAchievementToast: true,
         showReflectionReminder: true,
         defaultView: 'today',
-        onboardingComplete: false,
         lastExportDate: null,
         seedColor: null,
       },
@@ -106,27 +105,11 @@ export const useTrackerStore = create<TrackerState>()(
 
       setDay: (dateStr, state) => {
         const s = get()
-        // If user tries to set a slip (2), check if there's a slip or relapse
-        // within the last 7 days. If so, force it to relapse (3) instead.
-        let actualState = state
-        if (state === 2) {
-          const targetDate = parseDateStr(dateStr)
-          if (targetDate) {
-            for (let i = 1; i <= 7; i++) {
-              const checkDate = new Date(targetDate)
-              checkDate.setDate(checkDate.getDate() - i)
-              const checkStr = `${checkDate.getFullYear()}-${String(checkDate.getMonth() + 1).padStart(2, '0')}-${String(checkDate.getDate()).padStart(2, '0')}`
-              const checkState = s.entries[checkStr]
-              if (checkState === 2 || checkState === 3) {
-                actualState = 3 // Force relapse
-                break
-              }
-            }
-          }
-        }
+        // Keep the UI's recent-slip rule and stored state change in sync.
+        const actualState = state === 2 && !canMarkSlip(s.entries, dateStr) ? 3 : state
         set({
           entries: { ...s.entries, [dateStr]: actualState },
-          undoSnapshot: { entries: s.entries, notes: s.notes, ratings: s.ratings },
+          undoSnapshot: { date: dateStr, previousState: s.entries[dateStr] },
         })
       },
 
@@ -136,33 +119,18 @@ export const useTrackerStore = create<TrackerState>()(
         let next: DayState =
           current === 0 ? 1 : current === 1 ? 2 : current === 2 ? 3 : 0
 
-        // If cycling to slip (2), check 7-day rule
-        if (next === 2) {
-          const targetDate = parseDateStr(dateStr)
-          if (targetDate) {
-            for (let i = 1; i <= 7; i++) {
-              const checkDate = new Date(targetDate)
-              checkDate.setDate(checkDate.getDate() - i)
-              const checkStr = `${checkDate.getFullYear()}-${String(checkDate.getMonth() + 1).padStart(2, '0')}-${String(checkDate.getDate()).padStart(2, '0')}`
-              const checkState = s.entries[checkStr]
-              if (checkState === 2 || checkState === 3) {
-                next = 3 // Force relapse instead of slip
-                break
-              }
-            }
-          }
-        }
+        if (next === 2 && !canMarkSlip(s.entries, dateStr)) next = 3
 
         set({
           entries: next === 0 ? omit(s.entries, dateStr) : { ...s.entries, [dateStr]: next },
-          undoSnapshot: { entries: s.entries, notes: s.notes, ratings: s.ratings },
+          undoSnapshot: { date: dateStr, previousState: s.entries[dateStr] },
         })
       },
 
       clearDay: (dateStr) =>
         set((s) => ({
           entries: omit(s.entries, dateStr),
-          undoSnapshot: { entries: s.entries, notes: s.notes, ratings: s.ratings },
+          undoSnapshot: { date: dateStr, previousState: s.entries[dateStr] },
         })),
 
       setNote: (dateStr, text) =>
@@ -216,9 +184,6 @@ export const useTrackerStore = create<TrackerState>()(
       setSettings: (partial) =>
         set((s) => ({ settings: { ...s.settings, ...partial } })),
 
-      completeOnboarding: () =>
-        set((s) => ({ settings: { ...s.settings, onboardingComplete: true } })),
-
       saveReflection: (r) =>
         set((s) => {
           // Replace existing reflection for the same week, or add new
@@ -267,22 +232,16 @@ export const useTrackerStore = create<TrackerState>()(
           reflections: [],
         }),
 
-      snapshot: () => {
-        const s = get()
-        set({
-          undoSnapshot: { entries: s.entries, notes: s.notes, ratings: s.ratings },
-        })
-      },
-
       restoreSnapshot: () => {
         const s = get()
         if (!s.undoSnapshot) return
-        set({
-          entries: s.undoSnapshot.entries,
-          notes: s.undoSnapshot.notes,
-          ratings: s.undoSnapshot.ratings,
-          undoSnapshot: null,
-        })
+        const entries = { ...s.entries }
+        if (s.undoSnapshot.previousState === undefined) {
+          delete entries[s.undoSnapshot.date]
+        } else {
+          entries[s.undoSnapshot.date] = s.undoSnapshot.previousState
+        }
+        set({ entries, undoSnapshot: null })
       },
     }),
     {
@@ -324,7 +283,6 @@ export const useTrackerStore = create<TrackerState>()(
             showMilestoneToast: true,
             showAchievementToast: true,
             defaultView: 'today',
-            onboardingComplete: false,
             lastExportDate: null,
           }
         }

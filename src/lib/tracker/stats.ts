@@ -1,6 +1,6 @@
 // Stats calculations for the tracker
 import { DayState, LEVELS, MILESTONES, MILESTONE_LIST, MONTHS_SHORT, type Reflection } from "./types";
-import { formatDateStr, getTodayDate, parseDateStr, getDaysInMonth } from "./dates";
+import { addDaysToDateStr, formatDateStr, getTodayDate, parseDateStr, getDaysInMonth } from "./dates";
 
 type Entries = Record<string, DayState>;
 type Notes = Record<string, string>;
@@ -284,6 +284,20 @@ export const getCleanestMonth = (
     }
   }
   return best;
+};
+
+export const getEntriesInWindow = (entries: Entries, days: number, todayStr = formatDateStr(getTodayDate())): Entries => {
+  const cutoff = addDaysToDateStr(todayStr, -days);
+  if (!cutoff) return {};
+  return Object.fromEntries(Object.entries(entries).filter(([dateStr]) => dateStr >= cutoff && dateStr <= todayStr));
+};
+
+export const canMarkSlip = (entries: Entries, todayStr: string): boolean => {
+  for (let daysAgo = 1; daysAgo <= 7; daysAgo++) {
+    const dateStr = addDaysToDateStr(todayStr, -daysAgo);
+    if (dateStr && (entries[dateStr] === 2 || entries[dateStr] === 3)) return false;
+  }
+  return true;
 };
 
 export const getCurrentStreak = (entries: Entries): number => {

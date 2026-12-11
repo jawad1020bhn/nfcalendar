@@ -13,10 +13,8 @@ import {
   getDaysInMonth,
   getFirstDayOfMonth,
   getTodayStr,
-  getTodayDate,
   parseDateStr,
   dateKey,
-  prettyDate,
   addDaysToDateStr,
 } from '@/lib/tracker/dates'
 import { useTrackerUI } from './app-ui-context'
@@ -69,7 +67,6 @@ export function CalendarGrid({ onOpenNote }: Props) {
   const entries = React.useMemo(() => escalateSlips(rawEntries), [rawEntries])
 
   const todayStr = getTodayStr()
-  const todayDate = getTodayDate()
 
   // Hover tooltip state
   const [hoveredCell, setHoveredCell] = React.useState<{
@@ -113,7 +110,7 @@ export function CalendarGrid({ onOpenNote }: Props) {
   const handleCellActivate = (dateStr: string, e: React.MouseEvent) => {
     if (dateStr > todayStr) return
     // desktop: single click = cycle. Hold off for double-click note open.
-    const now = Date.now()
+    const now = e.timeStamp
     const last = lastTapRef.current
     if (last && last.date === dateStr && now - last.time < 280) {
       // double click → open note
@@ -136,9 +133,9 @@ export function CalendarGrid({ onOpenNote }: Props) {
 
   // Touch: single tap = cycle, double-tap = note
   const lastTouchRef = React.useRef<{ date: string; time: number } | null>(null)
-  const handleTouchEnd = (dateStr: string) => {
+  const handleTouchEnd = (dateStr: string, e: React.TouchEvent) => {
     if (dateStr > todayStr) return
-    const now = Date.now()
+    const now = e.timeStamp
     const last = lastTouchRef.current
     if (last && last.date === dateStr && now - last.time < 280) {
       lastTouchRef.current = null
@@ -296,7 +293,7 @@ export function CalendarGrid({ onOpenNote }: Props) {
                       onMouseLeave={handleCellLeave}
                       onTouchEnd={(e) => {
                         e.preventDefault()
-                        handleTouchEnd(dStr)
+                        handleTouchEnd(dStr, e)
                       }}
                       onContextMenu={(e) => handleContext(e, dStr)}
                       aria-label={`${monthName} ${day}${state ? `, ${['', 'clean', 'slip', 'relapse'][state]}` : ''}${hasNote ? ', has note' : ''}`}

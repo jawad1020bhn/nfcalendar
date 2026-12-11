@@ -3,6 +3,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
+import { getMetadataBase } from "@/lib/tracker/metadata";
 
 // Load Fraunces (display) and Figtree (UI) via a plain Google Fonts stylesheet
 // at runtime instead of through `next/font/google`, so that production builds
@@ -11,15 +12,11 @@ import { ServiceWorkerRegister } from "@/components/service-worker-register";
 const FONT_HREF =
   "https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,300;1,9..144,400;1,9..144,500;1,9..144,600&family=Figtree:wght@300;400;500;600;700&display=swap";
 
-const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ||
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : undefined) ||
-  "http://localhost:3000";
-
 export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
+  metadataBase: getMetadataBase(
+    process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ),
   title: "Steady — Track your streak",
   description:
     "A calm, native-feeling streak tracker. Mark each day, journal notes, and grow.",

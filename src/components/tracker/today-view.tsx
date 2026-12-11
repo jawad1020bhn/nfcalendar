@@ -2,11 +2,12 @@
 
 import * as React from 'react'
 import { useTrackerStore, getDailyAffirmation, escalateSlips } from '@/lib/store'
-import { getCurrentStreak, calculateStats } from '@/lib/tracker/stats'
+import { canMarkSlip, getCurrentStreak, calculateStats } from '@/lib/tracker/stats'
 import { getTodayStr } from '@/lib/tracker/dates'
 import { useAppUI } from './app-ui-context'
 import { hapticLight, hapticMark, hapticSlip, hapticRelapse } from './ripple'
 import { cn } from '@/lib/utils'
+import { ExpressivePageHeader } from './expressive-primitives'
 import { Wind, Waves, Compass, BookOpen, Sparkles, Check, Minus, X, TrendingUp } from 'lucide-react'
 
 export function TodayView() {
@@ -26,8 +27,8 @@ export function TodayView() {
 
   const todayStr = getTodayStr()
   const todayState = entries[todayStr] ?? 0
-  const rewiringPct = Math.min(100, (streak / 90) * 100)
-  const minutesSaved = streak * 20
+  const horizonPct = Math.min(100, (streak / 90) * 100)
+  const estimatedMinutes = streak * 20
 
   const reflectionDue = React.useMemo(() => {
     const now = new Date()
@@ -46,23 +47,42 @@ export function TodayView() {
   }
 
   // Check if slip is disallowed (slip or relapse within last 7 days)
-  const canSlip = React.useMemo(() => {
-    const today = new Date(todayStr)
-    for (let i = 1; i <= 7; i++) {
-      const d = new Date(today)
-      d.setDate(d.getDate() - i)
-      const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-      if (entries[dStr] === 2 || entries[dStr] === 3) return false
-    }
-    return true
-  }, [entries, todayStr])
+  const canSlip = React.useMemo(() => canMarkSlip(entries, todayStr), [entries, todayStr])
 
   return (
     <div className="space-y-3 px-4 pb-4 lg:columns-2 lg:gap-4 lg:space-y-0 lg:[&>*]:mb-4 lg:[&>*]:break-inside-avoid">
+      {/* The next useful action leads; streak context remains supportive. */}
+      <ExpressivePageHeader
+        className="today-page-header animate-m3-stagger px-1 pb-1"
+        eyebrow={`Today · ${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}`}
+        title={todayState === 0 ? 'What feels true today?' : `Today is marked ${['', 'clean', 'slip', 'relapse'][todayState]}.`}
+        description="One honest check-in is enough. You can always change your mark."
+      />
+
+      {/* Quick mark — M3 segmented-like buttons */}
+      <div className="today-checkin-card m3-card animate-m3-stagger m3-stagger-1 p-4">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="m3-label-medium uppercase text-on-surface-variant">Today&apos;s check-in</p>
+          <span className="m3-label-small text-on-surface-variant">{todayState === 0 ? 'Choose a mark' : 'Update your mark'}</span>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <QuickMarkBtn label="Clean" active={todayState === 1} activeBg="var(--success)" onClick={() => handleMark(1)} icon={<Check className="h-4 w-4" />} />
+          <QuickMarkBtn label={canSlip ? 'Slip' : 'Locked'} active={todayState === 2} activeBg="var(--slip)" onClick={() => canSlip && handleMark(2)} icon={<Minus className="h-4 w-4" />} disabled={!canSlip} />
+          <HoldConfirmBtn label="Relapse" active={todayState === 3} activeBg="var(--fail)" onConfirm={() => handleMark(3)} icon={<X className="h-4 w-4" />} />
+        </div>
+        {!canSlip && <p className="mt-2 text-center m3-label-small text-on-surface-variant">Slip is unavailable for 7 days after a slip or relapse.</p>}
+        {todayState !== 0 && (
+          <button type="button" onClick={() => { hapticLight(); clearDay(todayStr) }} className="m3-btn-text mx-auto mt-2 flex text-xs">
+            Clear today's mark
+          </button>
+        )}
+      </div>
+
+
       {/* Streak hero — M3 large display */}
       <div
         key={streak}
-        className="m3-card animate-m3-stagger relative overflow-hidden p-6"
+        className="today-streak-card m3-card animate-m3-stagger relative overflow-hidden p-6"
         style={{
           background: streak > 0
             ? 'linear-gradient(135deg, var(--surface-container-low) 0%, var(--primary-container) 180%)'
@@ -70,7 +90,7 @@ export function TodayView() {
         }}
       >
         <div className="relative z-10">
-          <p className="m3-label-medium text-on-surface-variant uppercase">Current streak</p>
+          <p className="m3-label-medium text-on-surface-variant uppercase">Current run</p>
           <div className="mt-2 flex items-baseline gap-3">
             <div className="counter-wrapper m3-display-large" style={{ color: streak > 0 ? 'var(--on-surface)' : 'var(--on-surface-variant)' }}>
               <span key={streak} className="counter-in">{streak}</span>
@@ -99,20 +119,20 @@ export function TodayView() {
             </span>
           </div>
 
-          {/* 90-day rewiring progress */}
+          {/* A personal milestone marker, not a clinical timeline. */}
           <div className="mt-5">
             <div className="flex items-center justify-between">
-              <span className="m3-label-medium text-on-surface-variant">90-day rewiring</span>
-              <span className="m3-label-medium font-semibold text-on-surface">{Math.round(rewiringPct)}%</span>
+              <span className="m3-label-medium text-on-surface-variant">90-day personal milestone</span>
+              <span className="m3-label-medium font-semibold text-on-surface">{Math.round(horizonPct)}%</span>
             </div>
             <div className="m3-progress-track mt-2 h-1.5">
               <div
                 className="m3-progress-fill h-full"
-                style={{ width: `${rewiringPct}%`, background: 'linear-gradient(90deg, var(--primary), var(--tertiary))' }}
+                style={{ width: `${horizonPct}%`, background: 'linear-gradient(90deg, var(--primary), var(--tertiary))' }}
               />
             </div>
             <p className="mt-1.5 m3-body-small text-on-surface-variant">
-              {streak >= 90 ? "You've passed the typical dopamine reset window." : `${90 - streak} days to typical dopamine reset.`}
+              Personal milestone only — not a medical or recovery timeline.
             </p>
           </div>
         </div>
@@ -144,21 +164,6 @@ export function TodayView() {
         </button>
       )}
 
-      {/* Quick mark — M3 segmented-like buttons */}
-      <div className="m3-card animate-m3-stagger m3-stagger-2 p-4">
-        <p className="m3-label-medium mb-3 uppercase text-on-surface-variant">Mark today</p>
-        <div className="grid grid-cols-3 gap-2">
-          <QuickMarkBtn label="Clean" active={todayState === 1} activeBg="var(--success)" onClick={() => handleMark(1)} icon={<Check className="h-4 w-4" />} />
-          <QuickMarkBtn label={canSlip ? 'Slip' : 'Locked'} active={todayState === 2} activeBg="var(--slip)" onClick={() => canSlip && handleMark(2)} icon={<Minus className="h-4 w-4" />} disabled={!canSlip} />
-          <HoldConfirmBtn label="Relapse" active={todayState === 3} activeBg="var(--fail)" onConfirm={() => handleMark(3)} icon={<X className="h-4 w-4" />} />
-        </div>
-        {todayState !== 0 && (
-          <button type="button" onClick={() => { hapticLight(); clearDay(todayStr) }} className="m3-btn-text mx-auto mt-2 flex text-xs">
-            Clear today's mark
-          </button>
-        )}
-      </div>
-
       {/* Affirmation */}
       <div className="m3-card animate-m3-stagger m3-stagger-3 flex items-start gap-3 p-4">
         <Sparkles className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--tertiary)' }} />
@@ -174,10 +179,11 @@ export function TodayView() {
           <p className="m3-label-medium uppercase text-on-surface-variant">Reclaimed this streak</p>
         </div>
         <div className="grid grid-cols-3 gap-3 text-center">
-          <Metric label="Time saved" value={minutesSaved >= 60 ? `${Math.floor(minutesSaved / 60)}h ${minutesSaved % 60}m` : `${minutesSaved}m`} />
+          <Metric label="Illustrative time" value={estimatedMinutes >= 60 ? `${Math.floor(estimatedMinutes / 60)}h ${estimatedMinutes % 60}m` : `${estimatedMinutes}m`} />
           <Metric label="Clean days" value={String(stats.successCount)} />
           <Metric label="Since relapse" value={stats.daysSinceLastRelapse !== null ? String(stats.daysSinceLastRelapse) : '—'} />
         </div>
+        <p className="mt-2 text-center m3-body-small text-on-surface-variant">A rough illustration, not measured time saved.</p>
       </div>
 
       {/* Tools */}
