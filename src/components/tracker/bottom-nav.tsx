@@ -1,17 +1,11 @@
 'use client'
 
 import * as React from 'react'
-import { Home, CalendarDays, BarChart3, MoreHorizontal, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useAppUI, type AppView } from './app-ui-context'
+import { APP_NAV_ITEMS } from './navigation-items'
 import { hapticLight } from './ripple'
 import { cn } from '@/lib/utils'
-
-const NAV_ITEMS: { key: AppView; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { key: 'today', label: 'Today', icon: Home },
-  { key: 'calendar', label: 'Calendar', icon: CalendarDays },
-  { key: 'stats', label: 'Stats', icon: BarChart3 },
-  { key: 'more', label: 'More', icon: MoreHorizontal },
-]
 
 export function BottomNav() {
   const { view, setView } = useAppUI()
@@ -23,11 +17,10 @@ export function BottomNav() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 flex items-stretch px-2 pb-[env(safe-area-inset-bottom)] pt-2 lg:hidden"
-      style={{ background: 'var(--surface-container)', borderTop: '1px solid var(--outline-variant)', minHeight: '72px' }}
+      className="m3-bottom-navigation fixed inset-x-0 bottom-0 z-40 flex items-stretch px-2 pb-[env(safe-area-inset-bottom)] pt-2 lg:hidden"
       aria-label="Main navigation"
     >
-      {NAV_ITEMS.map((item) => {
+      {APP_NAV_ITEMS.map((item) => {
         const isActive = view === item.key
         const Icon = item.icon
         return (
@@ -45,11 +38,9 @@ export function BottomNav() {
           >
             {/* M3 Active indicator pill */}
             <span
-              className="flex h-8 w-16 items-center justify-center rounded-full transition-all duration-300"
-              style={{
-                background: isActive ? 'var(--secondary-container)' : 'transparent',
-                color: isActive ? 'var(--on-secondary-container)' : 'inherit',
-              }}
+              className="m3-bottom-navigation-indicator flex h-8 w-16 items-center justify-center rounded-full transition-all duration-300"
+              data-active={isActive || undefined}
+              aria-hidden="true"
             >
               <Icon className="h-5 w-5" />
             </span>

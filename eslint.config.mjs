@@ -44,6 +44,7 @@ const eslintConfig = [
       ".next/**",
       "out/**",
       "build/**",
+      "plug-ins/superpowers/**",
       "next-env.d.ts",
     ],
   },

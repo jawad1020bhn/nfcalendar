@@ -88,12 +88,11 @@ export function SheetManager() {
       <DialogContent
         ref={contentRef}
         sheet
-        className="max-h-[92vh] overflow-y-auto p-0"
+        className="expressive-sheet-surface max-h-[92vh] overflow-y-auto rounded-t-[var(--expressive-radius-feature)] p-0 sm:rounded-[var(--expressive-radius-feature)]"
         showCloseButton={false}
         aria-describedby={undefined}
         style={{
           background: 'var(--surface-container-high)',
-          boxShadow: '0 -4px 24px rgba(0,0,0,0.4)',
           transform: isDragging ? `translateY(${dragOffset}px)` : undefined,
           transition: isDragging ? 'none' : 'transform 0.25s var(--ease-emphasized)',
           opacity: isDragging ? Math.max(0.5, 1 - dragOffset / 800) : undefined,
@@ -126,7 +125,7 @@ export function SheetManager() {
 function SheetContent({ view }: { view: SheetView }) {
   switch (view.kind) {
     case 'note':
-      return <NoteSheet date={view.date} />
+      return <NoteSheet key={view.date} date={view.date} />
     case 'achievements':
       return <AchievementsSheet />
     case 'breathing':

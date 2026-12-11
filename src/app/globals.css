@@ -173,6 +173,14 @@
   --shape-md: 12px;
   --shape-lg: 16px;
   --shape-xl: 28px;
+
+  /* Expressive shape and elevation roles. These resolve through the active theme. */
+  --expressive-radius-card: 24px;
+  --expressive-radius-feature: 32px;
+  --expressive-radius-control: 16px;
+  --expressive-elevation-card: var(--elev-1);
+  --expressive-elevation-floating: var(--elev-2);
+  --expressive-focus-halo: color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
 /* Light scheme */
@@ -232,7 +240,10 @@
   * {
     @apply border-outline-variant;
     -webkit-tap-highlight-color: transparent;
-    /* M3 Expressive: shape morphing — elements morph shape on interaction */
+  }
+  button,
+  [role="button"],
+  .m3-shape-morph {
     transition: border-radius var(--dur-medium-2) var(--ease-emphasized);
   }
   html {
@@ -273,6 +284,7 @@
   :focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--expressive-focus-halo);
   }
   button {
     -webkit-tap-highlight-color: transparent;
@@ -305,31 +317,90 @@
     font-optical-sizing: auto;
   }
 
+  .expressive-page-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: clamp(16px, 3vw, 32px);
+    min-width: 0;
+  }
+  .expressive-page-header-copy,
+  .expressive-section-copy { min-width: 0; }
+  .expressive-eyebrow {
+    margin: 0;
+    color: var(--primary);
+    font-size: 0.68rem;
+    font-weight: 750;
+    letter-spacing: 0.12em;
+    line-height: 1.3;
+    text-transform: uppercase;
+  }
+  .expressive-page-title {
+    margin: 5px 0 0;
+    color: var(--on-surface);
+    font-family: var(--font-display);
+    font-size: clamp(1.8rem, 4vw, 3rem);
+    font-weight: 500;
+    letter-spacing: -0.055em;
+    line-height: 1.02;
+    text-wrap: balance;
+  }
+  .expressive-page-description {
+    max-width: 58ch;
+    margin: 8px 0 0;
+    color: var(--on-surface-variant);
+    font-size: clamp(0.82rem, 1vw, 0.94rem);
+    line-height: 1.5;
+  }
+  .expressive-page-header-trailing,
+  .expressive-section-trailing { flex: 0 0 auto; }
+  .expressive-section-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 0;
+  }
+  .expressive-section-title {
+    margin: 4px 0 0;
+    color: var(--on-surface);
+    font-family: var(--font-display);
+    font-size: clamp(1.15rem, 1.7vw, 1.55rem);
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    line-height: 1.13;
+    text-wrap: balance;
+  }
+  @media (max-width: 480px) {
+    .expressive-page-header { align-items: flex-start; }
+    .expressive-page-header-trailing { align-self: flex-start; }
+  }
+
   /* ==========================================================================
      M3 SURFACE CARDS — tonal elevation (color-based depth)
      ========================================================================== */
   .m3-card {
     background: var(--surface-container);
-    border-radius: var(--shape-lg);
+    border-radius: var(--expressive-radius-card);
     transition: background-color 0.2s var(--ease-standard), transform 0.15s var(--ease-emphasized), box-shadow 0.2s var(--ease-standard);
   }
   .m3-card-elevated {
     background: var(--surface-container);
-    border-radius: var(--shape-lg);
-    box-shadow: 0 1px 3px rgba(0,0,0,0.25), 0 1px 2px rgba(0,0,0,0.2);
+    border-radius: var(--expressive-radius-card);
+    box-shadow: var(--expressive-elevation-card);
     transition: box-shadow 0.2s var(--ease-standard), transform 0.15s var(--ease-emphasized);
   }
   .m3-card-elevated:hover {
-    box-shadow: 0 2px 6px 2px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.25);
+    box-shadow: var(--expressive-elevation-floating);
   }
   .m3-card-filled {
     background: var(--surface-container-highest);
-    border-radius: var(--shape-lg);
+    border-radius: var(--expressive-radius-card);
   }
   .m3-card-outlined {
     background: transparent;
     border: 1px solid var(--outline-variant);
-    border-radius: var(--shape-lg);
+    border-radius: var(--expressive-radius-card);
   }
   .m3-card-interactive {
     cursor: pointer;
@@ -353,6 +424,41 @@
   }
   .m3-card-interactive:active {
     transform: scale(0.98);
+  }
+  .today-checkin-card {
+    border: 1px solid color-mix(in srgb, var(--primary) 34%, var(--outline-variant));
+    border-radius: var(--expressive-radius-feature);
+    background: linear-gradient(145deg, color-mix(in srgb, var(--primary-container) 34%, var(--surface-container)), var(--surface-container));
+    box-shadow: var(--expressive-elevation-card);
+  }
+  .today-streak-card {
+    border: 1px solid color-mix(in srgb, var(--outline-variant) 70%, transparent);
+    border-radius: var(--expressive-radius-card);
+  }
+  .today-page-header .expressive-page-title { font-size: clamp(1.8rem, 7vw, 2.35rem); }
+  .today-page-header .expressive-page-description { max-width: 38ch; }
+  .calendar-page-header .expressive-page-title { font-size: clamp(2rem, 8vw, 2.7rem); }
+  .calendar-page-header .expressive-page-description { max-width: 38ch; }
+  .calendar-page-header .expressive-page-header-trailing { align-self: flex-start; }
+  .calendar-month-progress { padding-top: 0.35rem; }
+  .calendar-day-detail {
+    border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--outline-variant));
+    border-radius: var(--expressive-radius-card);
+    box-shadow: var(--expressive-elevation-card);
+  }
+  .stats-page-header,
+  .more-page-header { align-items: flex-start; }
+  .stats-page-header { flex-wrap: wrap; }
+  .stats-page-header .expressive-page-header-copy { flex: 1 1 12rem; }
+  .stats-period-controls { align-self: flex-start; }
+  .stats-view .m3-card,
+  .more-view .m3-card { box-shadow: var(--expressive-elevation-card); }
+  .more-view .m3-list-item { border-radius: var(--expressive-radius-control); transition: background-color 160ms ease, transform 160ms var(--ease-emphasized); }
+  .more-view .m3-list-item:active { transform: scale(0.99); }
+  .expressive-sheet-surface {
+    border: 1px solid color-mix(in srgb, var(--outline-variant) 62%, transparent);
+    border-radius: var(--expressive-radius-feature) var(--expressive-radius-feature) 0 0;
+    box-shadow: var(--expressive-elevation-floating);
   }
 
   /* M3 Tooltip — works on touch (tap), hover, and keyboard (focus).
@@ -1294,6 +1400,29 @@
   }
 }
 
+.m3-bottom-navigation {
+  min-height: 72px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 62%, transparent);
+  background: color-mix(in srgb, var(--surface-container-low) 90%, transparent);
+  box-shadow: 0 -8px 30px color-mix(in srgb, var(--bg) 16%, transparent);
+  backdrop-filter: blur(22px) saturate(1.2);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2);
+}
+.m3-bottom-navigation > button {
+  min-height: 48px;
+  transition: color var(--spring-fast-duration) var(--spring-fast-easing), transform var(--spring-fast-duration) var(--spring-fast-easing);
+}
+.m3-bottom-navigation > button:active { transform: scale(0.96); }
+.m3-bottom-navigation-indicator {
+  width: 58px;
+  transition: background-color var(--spring-default-duration) var(--spring-default-easing), color var(--spring-default-duration) var(--spring-default-easing), transform var(--spring-default-duration) var(--spring-default-easing);
+}
+.m3-bottom-navigation-indicator[data-active] {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  transform: scale(1.04);
+}
+
 /* ==========================================================================
    DESKTOP WORKSPACE
    --------------------------------------------------------------------------
@@ -1519,8 +1648,8 @@
     z-index: 20;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    min-height: 86px;
+    justify-content: flex-end;
+    min-height: 72px;
     padding: 18px 46px 16px;
     border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 68%, transparent);
     background: color-mix(in srgb, var(--bg) 80%, transparent);
@@ -1590,10 +1719,10 @@
   .desktop-view-enter { animation: desktop-view-enter 380ms var(--ease-emphasized-decelerate) both; }
 
   .desktop-panel {
-    border: 1px solid color-mix(in srgb, var(--outline-variant) 76%, transparent);
-    border-radius: 22px;
-    background: color-mix(in srgb, var(--surface-container-lowest) 78%, var(--surface-container));
-    box-shadow: 0 14px 32px color-mix(in srgb, var(--bg) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--outline-variant) 66%, transparent);
+    border-radius: var(--expressive-radius-card);
+    background: color-mix(in srgb, var(--surface-container-lowest) 80%, var(--surface-container));
+    box-shadow: var(--expressive-elevation-card);
   }
   .desktop-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
   .desktop-panel-heading.compact { gap: 12px; }
@@ -1633,8 +1762,8 @@
   .desktop-today-primary, .desktop-today-aside { display: flex; min-width: 0; flex-direction: column; gap: 18px; }
   .desktop-streak-hero {
     position: relative;
-    min-height: 315px;
-    padding: 34px 37px;
+    min-height: 260px;
+    padding: 27px 31px;
     overflow: hidden;
     border-color: color-mix(in srgb, var(--primary) 25%, var(--outline-variant));
     background:
@@ -1656,12 +1785,12 @@
   .desktop-streak-number { color: var(--on-surface); font-family: var(--font-display); font-size: clamp(4.7rem, 8vw, 7.3rem); font-variant-numeric: tabular-nums; font-weight: 380; letter-spacing: -0.09em; line-height: 0.78; }
   .desktop-streak-unit { padding-bottom: 7px; color: var(--on-surface-variant); font-size: 0.86rem; font-weight: 650; }
   .desktop-best-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 27px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--tertiary) 28%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--tertiary-container) 42%, transparent); color: var(--on-tertiary-container); font-size: 0.62rem; font-weight: 700; white-space: nowrap; }
-  .desktop-streak-message { max-width: 410px; margin: 23px 0 18px; color: var(--on-surface-variant); font-size: 0.77rem; line-height: 1.55; }
+  .desktop-streak-message { max-width: 410px; margin: 16px 0 13px; color: var(--on-surface-variant); font-size: 0.76rem; line-height: 1.5; }
   .desktop-horizon-row { display: flex; align-items: center; gap: 10px; max-width: 430px; }
   .desktop-horizon-track { height: 5px; flex: 1; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--on-surface) 11%, transparent); }
   .desktop-horizon-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--primary), var(--tertiary)); transition: width 600ms var(--ease-emphasized); }
   .desktop-horizon-label { color: var(--on-surface-variant); font-size: 0.59rem; font-weight: 650; white-space: nowrap; }
-  .desktop-streak-hero .desktop-inline-link { margin-top: 19px; }
+  .desktop-streak-hero .desktop-inline-link { margin-top: 13px; }
   .desktop-orbit-wrap { position: absolute; z-index: 0; right: 4.5%; top: 50%; width: min(32%, 225px); min-width: 172px; aspect-ratio: 1; transform: translateY(-50%); color: color-mix(in srgb, var(--on-primary-container) 54%, transparent); }
   .desktop-orbit { position: absolute; inset: 0; width: 100%; height: 100%; animation: desktop-orbit-float 10s ease-in-out infinite; }
   @keyframes desktop-orbit-float { 0%,100% { transform: rotate(-4deg) translateY(0); } 50% { transform: rotate(4deg) translateY(-6px); } }
@@ -1694,11 +1823,12 @@
   .desktop-tool-card strong { color: var(--on-surface); font-size: 0.68rem; font-weight: 700; line-height: 1.2; }
   .desktop-tool-card small { margin-top: 4px; color: var(--on-surface-variant); font-size: 0.58rem; line-height: 1.3; }
   .desktop-tool-arrow { margin-top: 1px; opacity: 0.55; }
-  .desktop-checkin-panel { padding: 25px; }
+  .desktop-checkin-panel { padding: 22px 24px; border-color: color-mix(in srgb, var(--primary) 34%, var(--outline-variant)); background: linear-gradient(145deg, color-mix(in srgb, var(--primary-container) 19%, var(--surface-container-lowest)), var(--surface-container-lowest)); }
+  .desktop-checkin-panel .expressive-section-title { font-size: 1.2rem; }
   .desktop-live-dot { display: inline-flex; align-items: center; gap: 5px; margin-top: 2px; color: var(--primary); font-size: 0.57rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
   .desktop-live-dot::before { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); content: ""; }
-  .desktop-checkin-options { display: flex; flex-direction: column; gap: 7px; margin-top: 23px; }
-  .desktop-checkin-option { display: grid; grid-template-columns: 31px minmax(0, 1fr) auto; align-items: center; gap: 9px; min-height: 57px; padding: 8px 9px; border: 1px solid color-mix(in srgb, var(--outline-variant) 76%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--surface-container-low) 80%, transparent); color: var(--on-surface-variant); text-align: left; transition: transform 160ms var(--ease-emphasized), background 160ms ease, border-color 160ms ease; }
+  .desktop-checkin-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 17px; }
+  .desktop-checkin-option { display: grid; grid-template-columns: 31px minmax(0, 1fr); align-items: center; gap: 9px; min-height: 60px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--outline-variant) 76%, transparent); border-radius: var(--expressive-radius-control); background: color-mix(in srgb, var(--surface-container-low) 80%, transparent); color: var(--on-surface-variant); text-align: left; transition: transform 160ms var(--ease-emphasized), background 160ms ease, border-color 160ms ease; }
   .desktop-checkin-option:hover:not(:disabled) { transform: translateX(2px); }
   .desktop-checkin-option[data-tone="clean"]:hover:not(:disabled), .desktop-checkin-option[data-tone="clean"][data-active] { border-color: color-mix(in srgb, var(--success) 68%, var(--outline-variant)); background: color-mix(in srgb, var(--success) 14%, var(--surface-container-low)); color: var(--success); }
   .desktop-checkin-option[data-tone="slip"]:hover:not(:disabled), .desktop-checkin-option[data-tone="slip"][data-active] { border-color: color-mix(in srgb, var(--slip) 65%, var(--outline-variant)); background: color-mix(in srgb, var(--slip) 11%, var(--surface-container-low)); color: var(--slip); }
@@ -1732,9 +1862,10 @@
   .desktop-calendar-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 18px; }
   .desktop-calendar-board { padding: 29px 30px 20px; }
   .desktop-calendar-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-  .desktop-month-title-row { display: flex; align-items: baseline; gap: 10px; margin-top: 5px; }
-  .desktop-month-title-row h2 { margin: 0; color: var(--on-surface); font-family: var(--font-display); font-size: clamp(2rem, 3.2vw, 2.9rem); font-style: italic; font-weight: 400; letter-spacing: -0.055em; line-height: 0.95; }
-  .desktop-month-title-row span { color: var(--on-surface-variant); font-size: 0.79rem; font-weight: 650; }
+  .desktop-calendar-toolbar .expressive-section-heading { width: 100%; }
+  .desktop-calendar-toolbar .expressive-section-title { display: flex; align-items: baseline; gap: 10px; font-size: clamp(2rem, 3.2vw, 2.9rem); }
+  .desktop-month-title-row { display: flex; align-items: baseline; gap: 10px; margin-top: 5px; color: var(--on-surface); font-family: var(--font-display); font-style: italic; font-weight: 400; letter-spacing: -0.055em; line-height: 0.95; }
+  .desktop-month-title-row span + span { color: var(--on-surface-variant); font-family: var(--font-sans); font-size: 0.79rem; font-style: normal; font-weight: 650; letter-spacing: 0; }
   .desktop-calendar-toolbar-actions, .desktop-month-controls { display: flex; align-items: center; gap: 7px; }
   .desktop-month-health { display: grid; grid-template-columns: auto minmax(140px, 1fr) auto; align-items: center; gap: 15px; margin-top: 29px; padding: 11px 13px; border: 1px solid color-mix(in srgb, var(--outline-variant) 74%, transparent); border-radius: 13px; background: color-mix(in srgb, var(--surface-container-low) 72%, transparent); }
   .desktop-month-health > div:first-child { display: flex; align-items: baseline; gap: 6px; color: var(--on-surface-variant); font-size: 0.61rem; font-weight: 600; white-space: nowrap; }
@@ -1772,7 +1903,9 @@
   .desktop-calendar-legend p { margin: 0 0 0 auto; color: var(--on-surface-variant); font-size: 0.57rem; font-style: italic; opacity: 0.82; }
   .desktop-calendar-aside { display: flex; flex-direction: column; gap: 14px; }
   .desktop-day-inspector { padding: 25px; }
-  .desktop-inspector-topline { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .desktop-day-inspector .expressive-section-heading { align-items: flex-start; gap: 10px; }
+  .desktop-day-inspector .expressive-section-title { font-size: clamp(1.35rem, 2vw, 1.65rem); line-height: 1.08; }
+  .desktop-day-inspector .expressive-section-trailing { padding-top: 3px; }
   .desktop-state-tag { min-height: 22px; padding: 4px 7px; border: 1px solid color-mix(in srgb, var(--outline-variant) 78%, transparent); border-radius: 999px; background: var(--surface-container-low); color: var(--on-surface-variant); font-size: 0.55rem; font-weight: 750; }
   .desktop-state-tag[data-state="clean"] { border-color: color-mix(in srgb, var(--success) 45%, var(--outline-variant)); background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
   .desktop-state-tag[data-state="slip"] { border-color: color-mix(in srgb, var(--slip) 45%, var(--outline-variant)); background: color-mix(in srgb, var(--slip) 13%, transparent); color: var(--slip); }

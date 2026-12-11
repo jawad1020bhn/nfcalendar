@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { useTrackerStore, type Reflection } from '@/lib/store'
+import { useTrackerStore } from '@/lib/store'
 import { useAppUI } from '../app-ui-context'
 import { formatDateStr, getTodayDate } from '@/lib/tracker/dates'
 import { Check, BookOpen, ChevronRight } from 'lucide-react'
@@ -26,15 +26,11 @@ export function ReflectionSheet() {
   const saveReflection = useTrackerStore((s) => s.saveReflection)
   const monday = React.useMemo(() => formatDateStr(getMonday(new Date())), [])
   const existing = React.useMemo(() => reflections.find((r) => r.weekStartDate === monday), [reflections, monday])
-  const [wentWell, setWentWell] = React.useState('')
-  const [wasHard, setWasHard] = React.useState('')
-  const [improve, setImprove] = React.useState('')
+  const [wentWell, setWentWell] = React.useState(existing?.wentWell ?? '')
+  const [wasHard, setWasHard] = React.useState(existing?.wasHard ?? '')
+  const [improve, setImprove] = React.useState(existing?.improve ?? '')
   const [showHistory, setShowHistory] = React.useState(false)
 
-  React.useEffect(() => {
-    if (existing) { setWentWell(existing.wentWell); setWasHard(existing.wasHard); setImprove(existing.improve) }
-    else { setWentWell(''); setWasHard(''); setImprove('') }
-  }, [existing])
 
   const hasContent = wentWell.trim() || wasHard.trim() || improve.trim()
   const sorted = [...reflections].sort((a, b) => b.weekStartDate.localeCompare(a.weekStartDate))

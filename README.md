@@ -3,7 +3,9 @@
 A client-side PWA for tracking daily habits and recovery streaks. Mark each day
 as **clean**, a **slip**, or a **relapse**; write free-text journal notes with
 `#tags`; and watch your stats, streaks, and achievements build over time. All
-data lives in `localStorage` — no account, no server.
+data is stored in this browser's `localStorage` — no account, sync, or server.
+Backups are manual; clearing browser data or removing the browser profile can
+erase the only copy.
 
 ## Features
 
@@ -46,6 +48,8 @@ npm run build:standalone   # self-contained server (Docker / VPS)
 npm run start:standalone   # run the standalone output
 npm run lint         # ESLint
 npm run typecheck    # tsc --noEmit
+npm test             # run the test suite once
+npm run test:watch   # run tests in watch mode
 ```
 
 `build:standalone` copies `public/` and `.next/static/` into `.next/standalone/`
@@ -98,9 +102,16 @@ configuration.
 
 ## Data & Privacy
 
-Everything is stored in your browser under the `daily-tracker-v1` localStorage
-key. There is no backend. Use **Export** (from Stats) periodically to back up.
-The export is a plain JSON file that can be re-imported from the same screen.
+Everything is stored in this browser under the `daily-tracker-v1` localStorage
+key. There is no backend, account, or automatic sync. Backups are manual: use
+**Export** from Stats or Settings and keep the JSON file somewhere safe; use
+**Import** to restore it. Clearing browser storage, changing browser profiles,
+or uninstalling the browser can remove the local copy.
+
+The app shell is cached for offline use by its service worker. Install/refresh
+it with an online visit first; service workers require HTTPS (or localhost for
+development). Google Fonts are requested from Google at runtime, so the app uses
+its bundled system-font fallbacks when offline until those fonts are available.
 
 ## Project layout
 

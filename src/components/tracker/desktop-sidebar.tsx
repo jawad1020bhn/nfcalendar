@@ -1,35 +1,16 @@
 'use client'
 
 import * as React from 'react'
-import {
-  BarChart3,
-  CalendarDays,
-  ChevronRight,
-  Flame,
-  Home,
-  MoreHorizontal,
-  PencilLine,
-  Settings2,
-  Sparkles,
-} from 'lucide-react'
-import { useAppUI, type AppView } from './app-ui-context'
+import { ChevronRight, Flame, PencilLine, Settings2, Sparkles } from 'lucide-react'
+import { useAppUI } from './app-ui-context'
+import { APP_NAV_ITEMS } from './navigation-items'
 import { hapticLight } from './ripple'
 import { cn } from '@/lib/utils'
 import { getTodayStr } from '@/lib/tracker/dates'
 import { useTrackerStore, escalateSlips } from '@/lib/store'
 import { getCurrentStreak } from '@/lib/tracker/stats'
 
-const NAV_ITEMS: { key: AppView; label: string; caption: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { key: 'today', label: 'Today', caption: 'Daily practice', icon: Home },
-  { key: 'calendar', label: 'Calendar', caption: 'The record', icon: CalendarDays },
-  { key: 'stats', label: 'Insights', caption: 'Patterns & progress', icon: BarChart3 },
-  { key: 'more', label: 'Library', caption: 'Tools & settings', icon: MoreHorizontal },
-]
-
-/**
- * A desktop-only navigation column. It is intentionally a separate visual
- * system from the compact mobile navigation; below lg it is not rendered.
- */
+/** A desktop rail that shares its destinations and state with mobile navigation. */
 export function DesktopSidebar() {
   const { view, setView, openNote, openSettings } = useAppUI()
   const rawEntries = useTrackerStore((state) => state.entries)
@@ -59,7 +40,7 @@ export function DesktopSidebar() {
 
       <nav className="desktop-sidebar-nav" aria-label="Workspace sections">
         <p className="desktop-sidebar-label">Workspace</p>
-        {NAV_ITEMS.map((item, index) => {
+        {APP_NAV_ITEMS.map((item, index) => {
           const Icon = item.icon
           const active = view === item.key
           return (

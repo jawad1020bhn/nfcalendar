@@ -3,7 +3,7 @@
 import * as React from 'react'
 import { useTrackerStore, suggestTagsFromText } from '@/lib/store'
 import { useAppUI } from '../app-ui-context'
-import { TAG_KEYWORD_MAP, type RatingKey } from '@/lib/tracker/types'
+import { type RatingKey } from '@/lib/tracker/types'
 import { TAG_TREE, getAllTags, getRelatedTags, getCategoryChips } from '@/lib/tracker/tag-taxonomy'
 import { extractNoteTags } from '@/lib/tracker/stats'
 import { prettyDate } from '@/lib/tracker/dates'
@@ -34,7 +34,6 @@ export function NoteSheet({ date }: { date: string }) {
   const [acActive, setAcActive] = React.useState(false)
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null)
 
-  React.useEffect(() => setText(notes[date] || ''), [date, notes])
   const dayRatings = ratings[date] || {}
   const state = entries[date] ?? 0
 

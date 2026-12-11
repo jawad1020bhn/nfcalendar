@@ -2,11 +2,11 @@
 
 import * as React from 'react'
 import { useTrackerStore } from '@/lib/store'
-import { useAppUI } from '../app-ui-context'
 import { cn } from '@/lib/utils'
-import { Download, Upload, Trash2, RotateCcw, Info } from 'lucide-react'
+import { Download, Upload, Trash2, Info } from 'lucide-react'
 import { toast } from 'sonner'
 import { generatePalette, applyPalette, resetPalette, SEED_PRESETS } from '@/lib/tracker/dynamic-color'
+import { createBackupJson, parseBackupJson } from '@/lib/tracker/backup'
 
 export function SettingsSheet() {
   const settings = useTrackerStore((s) => s.settings)
@@ -26,7 +26,7 @@ export function SettingsSheet() {
 
   const handleExport = () => {
     const data = exportData()
-    const blob = new Blob([JSON.stringify({ ...data, exportedAt: new Date().toISOString(), version: 2 }, null, 2)], { type: 'application/json' })
+    const blob = new Blob([createBackupJson(data)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url; a.download = `steady-${new Date().toISOString().slice(0,10)}.json`; a.click()
@@ -38,9 +38,17 @@ export function SettingsSheet() {
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
+    const input = e.currentTarget
+    const resetInput = () => { input.value = '' }
     const reader = new FileReader()
-    reader.onload = () => { try { importData(JSON.parse(reader.result as string)); toast.success('Data restored') } catch { toast.error('Invalid file') } }
-    reader.readAsText(file); e.target.value = ''
+    reader.onload = () => {
+      try { importData(parseBackupJson(reader.result as string)); toast.success('Data restored') }
+      catch { toast.error('Invalid file') }
+      finally { resetInput() }
+    }
+    reader.onerror = () => { toast.error('Invalid file'); resetInput() }
+    reader.onabort = () => { toast.error('Invalid file'); resetInput() }
+    reader.readAsText(file)
   }
 
   const handleReset = () => { if (window.confirm('Reset ALL data?')) { resetAll(); toast.success('All data reset') } }
@@ -130,25 +138,28 @@ export function SettingsSheet() {
 }
 
 function ToggleRow({ label, desc, checked, onChange }: { label: string; desc: string; checked: boolean; onChange: (v: boolean) => void }) {
+  const descriptionId = `setting-description-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
   return (
-    <div
-      className="flex cursor-pointer items-center justify-between gap-3 py-2.5"
+    <button
+      type="button"
+      role="switch"
+      aria-label={label}
+      aria-describedby={descriptionId}
+      aria-checked={checked}
+      className="flex w-full cursor-pointer items-center justify-between gap-3 border-0 bg-transparent px-0 py-2.5 text-left"
       onClick={() => onChange(!checked)}
     >
-      <div className="flex-1">
-        <p className="text-sm text-on-surface">{label}</p>
-        <p className="text-xs text-on-surface-variant">{desc}</p>
-      </div>
-      <div
-        role="switch"
-        aria-checked={checked}
+      <span className="flex-1">
+        <span className="block text-sm text-on-surface">{label}</span>
+        <span id={descriptionId} className="block text-xs text-on-surface-variant">{desc}</span>
+      </span>
+      <span
+        aria-hidden="true"
         className={cn(
           'relative h-6 w-11 shrink-0 rounded-full transition-colors',
           checked ? 'bg-primary' : 'bg-surface-container-highest'
         )}
-        style={{
-          background: checked ? 'var(--primary)' : 'var(--outline-variant)',
-        }}
+        style={{ background: checked ? 'var(--primary)' : 'var(--outline-variant)' }}
       >
         <span
           className={cn(
@@ -160,7 +171,7 @@ function ToggleRow({ label, desc, checked, onChange }: { label: string; desc: st
             boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
           }}
         />
-      </div>
-    </div>
+      </span>
+    </button>
   )
 }

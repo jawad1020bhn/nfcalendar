@@ -20,7 +20,6 @@ export function UrgeSheet() {
     return () => clearInterval(interval)
   }, [running])
 
-  React.useEffect(() => { setSeconds(0); setRunning(false); setDone(false) }, [])
 
   const mins = Math.floor(seconds / 60)
   const secs = seconds % 60

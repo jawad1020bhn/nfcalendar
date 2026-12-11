@@ -80,7 +80,7 @@ export function useKeyboardShortcuts() {
       if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
         e.preventDefault()
         const s = useTrackerStore.getState()
-        if (s.undoSnapshot) { s.restoreSnapshot(); toast.success('Last change retracted') }
+        if (s.undoSnapshot) { s.restoreSnapshot(); toast.success('Last mark undone') }
         return
       }
       const k = e.key.toLowerCase()

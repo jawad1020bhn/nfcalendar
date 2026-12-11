@@ -4,7 +4,6 @@ import * as React from 'react'
 import { useTrackerStore, escalateSlips } from '@/lib/store'
 import { calculateStats, getLoggingStreak, type Stats } from '@/lib/tracker/stats'
 import { ACHIEVEMENTS, ACHIEVEMENT_TIERS, type AchievementTier } from '@/lib/tracker/types'
-import { useAppUI } from '../app-ui-context'
 import { cn } from '@/lib/utils'
 import { Lock } from 'lucide-react'
 

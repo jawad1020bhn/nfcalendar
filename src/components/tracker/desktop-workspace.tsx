@@ -34,7 +34,9 @@ import {
   X,
 } from 'lucide-react'
 import { useTrackerStore, escalateSlips, getDailyAffirmation } from '@/lib/store'
+import { createBackupJson, parseBackupJson } from '@/lib/tracker/backup'
 import {
+  canMarkSlip,
   calculateStats,
   getCleanestMonth,
   getLoggingStreak,
@@ -53,6 +55,7 @@ import {
   parseDateStr,
 } from '@/lib/tracker/dates'
 import { useAppUI, type AppView } from './app-ui-context'
+import { ExpressivePageHeader, ExpressiveSectionHeading } from './expressive-primitives'
 import { hapticLight, hapticMark, hapticRelapse, hapticSlip } from './ripple'
 import { toast } from 'sonner'
 
@@ -71,7 +74,7 @@ const DESKTOP_VIEW_META: Record<AppView, DesktopViewMeta> = {
   },
   calendar: {
     kicker: 'The record',
-    title: 'Your time, in focus.',
+    title: 'Calendar',
     description: 'A month at a glance, with room for every honest day.',
   },
   stats: {
@@ -138,18 +141,6 @@ function isReflectionDue(reflections: { weekStartDate: string }[]) {
   return !reflections.some((reflection) => reflection.weekStartDate === mondayStr)
 }
 
-function canMarkSlip(entries: Entries, targetDate: string) {
-  const target = parseDateStr(targetDate)
-  if (!target) return true
-
-  for (let offset = 1; offset <= 7; offset += 1) {
-    const previous = new Date(target)
-    previous.setDate(previous.getDate() - offset)
-    const previousState = entries[formatDateStr(previous)]
-    if (previousState === 2 || previousState === 3) return false
-  }
-  return true
-}
 
 export function DesktopWorkspace() {
   const { view, openNote, openSettings } = useAppUI()
@@ -159,11 +150,6 @@ export function DesktopWorkspace() {
   return (
     <section className="desktop-shell hidden min-h-screen lg:block" aria-label="Steady desktop workspace">
       <header className="desktop-topbar">
-        <div>
-          <p className="desktop-eyebrow">{meta.kicker}</p>
-          <h1 className="desktop-topbar-title">{meta.title}</h1>
-        </div>
-
         <div className="flex items-center gap-3">
           <div className="desktop-date-stamp">
             <span className="desktop-date-stamp-day">{new Date().toLocaleDateString('en-US', { weekday: 'short' })}</span>
@@ -196,16 +182,18 @@ export function DesktopWorkspace() {
       </header>
 
       <div className="desktop-main">
-        <div className="desktop-view-intro">
-          <div>
-            <p className="desktop-kicker-line">{getGreeting()}</p>
-            <p className="desktop-view-description">{meta.description}</p>
-          </div>
-          <div className="desktop-private-note">
-            <LockKeyhole className="h-3.5 w-3.5" />
-            Private on this device
-          </div>
-        </div>
+        <ExpressivePageHeader
+          className="desktop-view-intro"
+          eyebrow={`${getGreeting()} · ${meta.kicker}`}
+          title={meta.title}
+          description={meta.description}
+          trailing={(
+            <div className="desktop-private-note">
+              <LockKeyhole className="h-3.5 w-3.5" />
+              Private on this device
+            </div>
+          )}
+        />
 
         <div key={view} className="desktop-view-enter">
           {view === 'today' && <DesktopToday />}
@@ -249,6 +237,68 @@ function DesktopToday() {
   return (
     <div className="desktop-today-layout">
       <div className="desktop-today-primary">
+        <section className="desktop-panel desktop-checkin-panel">
+          <ExpressiveSectionHeading
+            eyebrow="Today&apos;s check-in"
+            title={todayState === 0 ? 'What feels true?' : `Marked ${DAY_COPY[todayState].toLowerCase()}.`}
+            trailing={<span className="desktop-live-dot">Ready</span>}
+          />
+
+          <div className="desktop-checkin-options">
+            <button
+              type="button"
+              onClick={() => markToday(1)}
+              className="desktop-checkin-option"
+              data-tone="clean"
+              data-active={todayState === 1 || undefined}
+              aria-pressed={todayState === 1}
+            >
+              <span className="desktop-checkin-icon"><Check className="h-4 w-4" /></span>
+              <span><strong>Clean</strong><small>Kept the promise</small></span>
+            </button>
+            <button
+              type="button"
+              onClick={() => canSlip && markToday(2)}
+              disabled={!canSlip}
+              className="desktop-checkin-option"
+              data-tone="slip"
+              data-active={todayState === 2 || undefined}
+              aria-pressed={todayState === 2}
+            >
+              <span className="desktop-checkin-icon"><Minus className="h-4 w-4" /></span>
+              <span><strong>{canSlip ? 'Slip' : 'Slip locked'}</strong><small>{canSlip ? 'A wobble, not the whole story' : 'One within the last week'}</small></span>
+            </button>
+            <button
+              type="button"
+              onClick={() => markToday(3)}
+              className="desktop-checkin-option"
+              data-tone="relapse"
+              data-active={todayState === 3 || undefined}
+              aria-pressed={todayState === 3}
+            >
+              <span className="desktop-checkin-icon"><X className="h-4 w-4" /></span>
+              <span><strong>Relapse</strong><small>Log it with kindness</small></span>
+            </button>
+          </div>
+
+          <div className="desktop-checkin-footer">
+            {todayState !== 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  hapticLight()
+                  clearDay(today)
+                }}
+                className="desktop-subtle-button"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Clear today&apos;s mark
+              </button>
+            ) : (
+              <span>One honest check-in is all this page asks for.</span>
+            )}
+          </div>
+        </section>
+
         <section className="desktop-panel desktop-streak-hero">
           <div className="desktop-streak-copy">
             <div className="flex items-start justify-between gap-6">
@@ -266,6 +316,7 @@ function DesktopToday() {
             </div>
 
             <p className="desktop-streak-message">
+              This run counts clean and slip marks; one unmarked day may be bridged.{' '}
               {stats.currentStreak > 0
                 ? milestone && milestone.remaining > 0
                   ? `${milestone.remaining} ${milestone.remaining === 1 ? 'day' : 'days'} to ${milestone.label}. Keep the next small promise.`
@@ -279,8 +330,9 @@ function DesktopToday() {
               <div className="desktop-horizon-track" aria-label={`${rewiringProgress}% of a 90 day horizon`}>
                 <span style={{ width: `${rewiringProgress}%` }} />
               </div>
-              <span className="desktop-horizon-label">{rewiringProgress}% of 90-day horizon</span>
+              <span className="desktop-horizon-label">{rewiringProgress}% of personal 90-day milestone</span>
             </div>
+            <p className="desktop-supporting-copy">A personal marker, not a medical recovery timeline.</p>
 
             <button
               type="button"
@@ -322,16 +374,16 @@ function DesktopToday() {
         </section>
 
         <section className="desktop-panel desktop-week-panel">
-          <div className="desktop-panel-heading">
-            <div>
-              <p className="desktop-eyebrow">The last seven</p>
-              <h2>Keep the rhythm visible.</h2>
-            </div>
-            <div className="desktop-week-summary">
-              <span>{stats.weeklyTrend?.thisWeek ?? 0}%</span>
-              clean this week
-            </div>
-          </div>
+          <ExpressiveSectionHeading
+            eyebrow="The last seven"
+            title="Keep the rhythm visible."
+            trailing={(
+              <div className="desktop-week-summary">
+                <span>{stats.weeklyTrend?.thisWeek ?? 0}%</span>
+                clean this week
+              </div>
+            )}
+          />
 
           <div className="desktop-week-ribbon">
             {week.map((dateString) => {
@@ -410,76 +462,14 @@ function DesktopToday() {
       </div>
 
       <aside className="desktop-today-aside">
-        <section className="desktop-panel desktop-checkin-panel">
-          <div className="desktop-panel-heading compact">
-            <div>
-              <p className="desktop-eyebrow">Today&apos;s check-in</p>
-              <h2>{todayState === 0 ? 'How did today go?' : `Marked ${DAY_COPY[todayState].toLowerCase()}.`}</h2>
-            </div>
-            <span className="desktop-live-dot">Live</span>
-          </div>
 
-          <div className="desktop-checkin-options">
-            <button
-              type="button"
-              onClick={() => markToday(1)}
-              className="desktop-checkin-option"
-              data-tone="clean"
-              data-active={todayState === 1 || undefined}
-              aria-pressed={todayState === 1}
-            >
-              <span className="desktop-checkin-icon"><Check className="h-4 w-4" /></span>
-              <span><strong>Clean</strong><small>Kept the promise</small></span>
-            </button>
-            <button
-              type="button"
-              onClick={() => canSlip && markToday(2)}
-              disabled={!canSlip}
-              className="desktop-checkin-option"
-              data-tone="slip"
-              data-active={todayState === 2 || undefined}
-              aria-pressed={todayState === 2}
-            >
-              <span className="desktop-checkin-icon"><Minus className="h-4 w-4" /></span>
-              <span><strong>{canSlip ? 'Slip' : 'Slip locked'}</strong><small>{canSlip ? 'A wobble, not the whole story' : 'One within the last week'}</small></span>
-            </button>
-            <button
-              type="button"
-              onClick={() => markToday(3)}
-              className="desktop-checkin-option"
-              data-tone="relapse"
-              data-active={todayState === 3 || undefined}
-              aria-pressed={todayState === 3}
-            >
-              <span className="desktop-checkin-icon"><X className="h-4 w-4" /></span>
-              <span><strong>Relapse</strong><small>Log it with kindness</small></span>
-            </button>
-          </div>
-
-          <div className="desktop-checkin-footer">
-            {todayState !== 0 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  hapticLight()
-                  clearDay(today)
-                }}
-                className="desktop-subtle-button"
-              >
-                <RotateCcw className="h-3.5 w-3.5" /> Clear today&apos;s mark
-              </button>
-            ) : (
-              <span>One honest check-in is all this page asks for.</span>
-            )}
-          </div>
-        </section>
 
         <section className="desktop-panel desktop-reclaimed-panel">
           <p className="desktop-eyebrow">Reclaimed in this run</p>
           <div className="desktop-reclaimed-metrics">
             <div>
               <strong>{minutesSaved >= 60 ? `${Math.floor(minutesSaved / 60)}h` : `${minutesSaved}m`}</strong>
-              <span>{minutesSaved >= 60 && minutesSaved % 60 ? `${minutesSaved % 60}m more` : 'time saved'}</span>
+              <span>illustrative estimate</span>
             </div>
             <div>
               <strong>{stats.successCount}</strong>
@@ -487,6 +477,7 @@ function DesktopToday() {
             </div>
           </div>
           <div className="desktop-reclaimed-rule" />
+          <p className="desktop-supporting-copy">The time figure is a rough illustration, not measured savings.</p>
           <p>
             {stats.daysSinceLastRelapse === null
               ? 'Every mark becomes proof that you can return to yourself.'
@@ -629,35 +620,33 @@ function DesktopCalendar() {
     <div className="desktop-calendar-layout">
       <section className="desktop-panel desktop-calendar-board">
         <div className="desktop-calendar-toolbar">
-          <div>
-            <p className="desktop-eyebrow">Month explorer</p>
-            <div className="desktop-month-title-row">
-              <h2>{MONTHS[month]}</h2>
-              <span>{year}</span>
-            </div>
-          </div>
-
-          <div className="desktop-calendar-toolbar-actions">
-            {(year !== realYear || month !== realMonth) && (
-              <button type="button" onClick={jumpToToday} className="desktop-subtle-button">
-                <CalendarDays className="h-3.5 w-3.5" /> Today
-              </button>
+          <ExpressiveSectionHeading
+            eyebrow="Month explorer"
+            title={<span className="desktop-month-title-row"><span>{MONTHS[month]}</span><span>{year}</span></span>}
+            trailing={(
+              <div className="desktop-calendar-toolbar-actions">
+                {(year !== realYear || month !== realMonth) && (
+                  <button type="button" onClick={jumpToToday} className="desktop-subtle-button">
+                    <CalendarDays className="h-3.5 w-3.5" /> Today
+                  </button>
+                )}
+                <div className="desktop-month-controls">
+                  <button type="button" onClick={() => moveMonth(-1)} className="desktop-icon-control" aria-label="Previous month">
+                    <ChevronLeft className="h-[18px] w-[18px]" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveMonth(1)}
+                    disabled={year === realYear && month === realMonth}
+                    className="desktop-icon-control disabled:cursor-not-allowed disabled:opacity-30"
+                    aria-label="Next month"
+                  >
+                    <ChevronRight className="h-[18px] w-[18px]" />
+                  </button>
+                </div>
+              </div>
             )}
-            <div className="desktop-month-controls">
-              <button type="button" onClick={() => moveMonth(-1)} className="desktop-icon-control" aria-label="Previous month">
-                <ChevronLeft className="h-[18px] w-[18px]" />
-              </button>
-              <button
-                type="button"
-                onClick={() => moveMonth(1)}
-                disabled={year === realYear && month === realMonth}
-                className="desktop-icon-control disabled:cursor-not-allowed disabled:opacity-30"
-                aria-label="Next month"
-              >
-                <ChevronRight className="h-[18px] w-[18px]" />
-              </button>
-            </div>
-          </div>
+          />
         </div>
 
         <div className="desktop-month-health">
@@ -706,6 +695,7 @@ function DesktopCalendar() {
                 data-today={isToday || undefined}
                 data-note={Boolean(note) || undefined}
                 aria-label={`${dateLabel(key, { weekday: 'long', month: 'long', day: 'numeric' })}, ${DAY_COPY[state]}${note ? ', has note' : ''}`}
+                aria-pressed={isSelected}
               >
                 <span className="desktop-calendar-cell-date">{day}</span>
                 <span className="desktop-calendar-cell-copy">
@@ -793,11 +783,11 @@ function DesktopDayInspector({
   const hasRatings = Boolean(ratings?.mood || ratings?.energy || ratings?.sleep)
   return (
     <section className="desktop-panel desktop-day-inspector">
-      <div className="desktop-inspector-topline">
-        <p className="desktop-eyebrow">Day inspector</p>
-        <span className="desktop-state-tag" data-state={DAY_TONE[state]}>{DAY_COPY[state]}</span>
-      </div>
-      <h2>{dateLabel(date, { weekday: 'long', month: 'long', day: 'numeric' })}</h2>
+      <ExpressiveSectionHeading
+        eyebrow="Day inspector"
+        title={dateLabel(date, { weekday: 'long', month: 'long', day: 'numeric' })}
+        trailing={<span className="desktop-state-tag" data-state={DAY_TONE[state]}>{DAY_COPY[state]}</span>}
+      />
       <p className="desktop-inspector-subtitle">
         {future ? 'This day is still ahead of you.' : state === 0 ? 'Choose the mark that feels true.' : 'You can always update the record.'}
       </p>
@@ -811,13 +801,13 @@ function DesktopDayInspector({
       )}
 
       <div className="desktop-inspector-state-actions">
-        <button type="button" onClick={() => onSetDay(1)} disabled={future} data-tone="clean" data-active={state === 1 || undefined}>
+        <button type="button" onClick={() => onSetDay(1)} disabled={future} data-tone="clean" data-active={state === 1 || undefined} aria-pressed={state === 1}>
           <Check className="h-4 w-4" /><span>Clean</span>
         </button>
-        <button type="button" onClick={() => canSlip && onSetDay(2)} disabled={future || !canSlip} data-tone="slip" data-active={state === 2 || undefined}>
+        <button type="button" onClick={() => canSlip && onSetDay(2)} disabled={future || !canSlip} data-tone="slip" data-active={state === 2 || undefined} aria-pressed={state === 2}>
           <Minus className="h-4 w-4" /><span>{canSlip ? 'Slip' : 'Locked'}</span>
         </button>
-        <button type="button" onClick={() => onSetDay(3)} disabled={future} data-tone="relapse" data-active={state === 3 || undefined}>
+        <button type="button" onClick={() => onSetDay(3)} disabled={future} data-tone="relapse" data-active={state === 3 || undefined} aria-pressed={state === 3}>
           <X className="h-4 w-4" /><span>Relapse</span>
         </button>
       </div>
@@ -886,7 +876,7 @@ function DesktopInsights() {
   return (
     <div className="desktop-insights-layout">
       <div className="desktop-insights-toolbar">
-        <div className="desktop-range-switch" aria-label="Stats time range">
+        <div className="desktop-range-switch" role="group" aria-label="Stats time range">
           {(['30', '90', 'all'] as const).map((range) => (
             <button
               key={range}
@@ -896,35 +886,34 @@ function DesktopInsights() {
                 setWindowDays(range)
               }}
               data-active={windowDays === range || undefined}
+              aria-pressed={windowDays === range}
             >
               {range === 'all' ? 'All time' : `${range} days`}
             </button>
           ))}
         </div>
-        <p>{hasData ? `${stats.totalMarks} honest check-ins in this view` : 'Your insights will grow with every check-in.'}</p>
+        <p>{hasData ? `${stats.totalMarks} check-ins in ${windowDays === 'all' ? 'all time' : `the last ${windowDays} days`}; streak and best are lifetime.` : 'Your insights will grow with every check-in.'}</p>
       </div>
 
       <div className="desktop-insight-metric-grid">
-        <InsightMetric icon={Flame} label="Current run" value={String(allTimeStats.currentStreak)} detail={allTimeStats.currentStreak === 1 ? 'day in motion' : 'days in motion'} tone="primary" />
-        <InsightMetric icon={Check} label="Clean rate" value={`${stats.cleanRatio}%`} detail={`${stats.successCount} days kept`} tone="success" />
-        <InsightMetric icon={TrendingUp} label="Personal best" value={String(allTimeStats.bestStreak)} detail={allTimeStats.bestStreak === 1 ? 'day of proof' : 'days of proof'} tone="gold" />
-        <InsightMetric icon={NotebookPen} label="Check-in habit" value={String(getLoggingStreak(entries))} detail="days logged in a row" tone="tertiary" />
+        <InsightMetric icon={Flame} label="Current run · lifetime" value={String(allTimeStats.currentStreak)} detail={allTimeStats.currentStreak === 1 ? 'day in motion' : 'days in motion'} tone="primary" />
+        <InsightMetric icon={Check} label="Clean rate · selected range" value={`${stats.cleanRatio}%`} detail={`${stats.successCount} days kept`} tone="success" />
+        <InsightMetric icon={TrendingUp} label="Personal best · lifetime" value={String(allTimeStats.bestStreak)} detail={allTimeStats.bestStreak === 1 ? 'day of proof' : 'days of proof'} tone="gold" />
+        <InsightMetric icon={NotebookPen} label="Check-in habit · lifetime" value={String(getLoggingStreak(entries))} detail="days logged in a row" tone="tertiary" />
       </div>
 
       <div className="desktop-insights-main-grid">
         <section className="desktop-panel desktop-cadence-panel">
-          <div className="desktop-panel-heading">
-            <div>
-              <p className="desktop-eyebrow">Cadence</p>
-              <h2>How the weeks are feeling.</h2>
-            </div>
-            {stats.weeklyTrend && (
+          <ExpressiveSectionHeading
+            eyebrow="Cadence"
+            title="How the weeks are feeling."
+            trailing={stats.weeklyTrend && (
               <span className="desktop-trend-badge" data-direction={stats.weeklyTrend.delta >= 0 ? 'up' : 'down'}>
                 {stats.weeklyTrend.delta >= 0 ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
                 {Math.abs(stats.weeklyTrend.delta)} pts from last week
               </span>
             )}
-          </div>
+          />
           <CadenceChart weeks={weeklyRates} />
           <div className="desktop-cadence-caption">
             <span><i /> clean rate</span>
@@ -944,12 +933,7 @@ function DesktopInsights() {
 
       <div className="desktop-insights-secondary-grid">
         <section className="desktop-panel desktop-signal-map-panel">
-          <div className="desktop-panel-heading compact">
-            <div>
-              <p className="desktop-eyebrow">Signal map</p>
-              <h2>The last four weeks, one square at a time.</h2>
-            </div>
-          </div>
+          <ExpressiveSectionHeading eyebrow="Signal map" title="The last four weeks, one square at a time." />
           <div className="desktop-heatmap" aria-label="Last 28 days">
             {recentDays.map((date) => {
               const state = entries[date] ?? 0
@@ -970,12 +954,7 @@ function DesktopInsights() {
         </section>
 
         <section className="desktop-panel desktop-patterns-panel">
-          <div className="desktop-panel-heading compact">
-            <div>
-              <p className="desktop-eyebrow">Useful signals</p>
-              <h2>Notice, don&apos;t judge.</h2>
-            </div>
-          </div>
+          <ExpressiveSectionHeading eyebrow="Useful signals" title="Notice, don&apos;t judge." />
           <div className="desktop-pattern-list">
             {stats.repeatingTriggers.length > 0 ? (
               <div>
@@ -1120,8 +1099,7 @@ function DesktopLibrary() {
     <div className="desktop-library-layout">
       <section className="desktop-panel desktop-library-hero">
         <div>
-          <p className="desktop-eyebrow">A private shelf</p>
-          <h2>Everything here is designed to help you stay with yourself.</h2>
+          <ExpressiveSectionHeading eyebrow="A private shelf" title="Everything here is designed to help you stay with yourself." />
           <p>Come here before, during, or after a hard moment. There is no right order.</p>
         </div>
         <div className="desktop-library-hero-mark" aria-hidden="true">
@@ -1132,12 +1110,7 @@ function DesktopLibrary() {
 
       <div className="desktop-library-grid">
         <section className="desktop-library-section desktop-panel">
-          <div className="desktop-panel-heading">
-            <div>
-              <p className="desktop-eyebrow">In the moment</p>
-              <h2>Small interventions.</h2>
-            </div>
-          </div>
+          <ExpressiveSectionHeading eyebrow="In the moment" title="Small interventions." />
           <div className="desktop-library-tool-grid">
             <LibraryTool icon={Wind} title="Box breathe" description="A 4–4–6–2 rhythm to create a little room." action="Begin breathing" tone="primary" onClick={ui.openBreathing} />
             <LibraryTool icon={Waves} title="Urge surf" description="Let the wave rise, crest, and pass without following it." action="Ride the wave" tone="tertiary" onClick={ui.openUrge} />
@@ -1146,12 +1119,7 @@ function DesktopLibrary() {
         </section>
 
         <section className="desktop-library-section desktop-panel desktop-library-records">
-          <div className="desktop-panel-heading">
-            <div>
-              <p className="desktop-eyebrow">The written record</p>
-              <h2>Make room for context.</h2>
-            </div>
-          </div>
+          <ExpressiveSectionHeading eyebrow="The written record" title="Make room for context." />
           <button type="button" className="desktop-library-list-item" onClick={() => { hapticLight(); ui.openNotesList() }}>
             <span className="desktop-library-list-icon"><NotebookPen className="h-5 w-5" /></span>
             <span><strong>Journal notes</strong><small>{Object.keys(notes).length > 0 ? `${Object.keys(notes).length} entries waiting in your archive.` : 'A few words can change what you notice.'}</small></span>
@@ -1167,12 +1135,7 @@ function DesktopLibrary() {
 
       <div className="desktop-library-bottom-grid">
         <section className="desktop-panel desktop-library-milestones">
-          <div className="desktop-panel-heading compact">
-            <div>
-              <p className="desktop-eyebrow">Proof of practice</p>
-              <h2>Milestones worth keeping.</h2>
-            </div>
-          </div>
+          <ExpressiveSectionHeading eyebrow="Proof of practice" title="Milestones worth keeping." />
           <div className="desktop-library-milestone-count">
             <strong>{unlockedAchievements.length}</strong>
             <span>badges unlocked</span>
@@ -1211,7 +1174,7 @@ function DesktopDataShelf() {
 
   const exportBackup = () => {
     const data = useTrackerStore.getState().exportData()
-    const blob = new Blob([JSON.stringify({ ...data, exportedAt: new Date().toISOString(), version: 2 }, null, 2)], { type: 'application/json' })
+    const blob = new Blob([createBackupJson(data)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
@@ -1226,25 +1189,30 @@ function DesktopDataShelf() {
     const file = event.target.files?.[0]
     if (!file) return
     const reader = new FileReader()
+    const input = event.currentTarget
+    const resetInput = () => { input.value = '' }
     reader.onload = () => {
       try {
-        importData(JSON.parse(reader.result as string))
+        importData(parseBackupJson(reader.result as string))
         toast.success('Backup restored')
       } catch {
         toast.error('Could not read that file')
+      } finally {
+        resetInput()
       }
     }
+    reader.onerror = () => { toast.error('Could not read that file'); resetInput() }
+    reader.onabort = () => { toast.error('Could not read that file'); resetInput() }
     reader.readAsText(file)
-    event.target.value = ''
   }
 
   const retractLastChange = () => {
     if (!undoSnapshot) {
-      toast.error('Nothing to retract')
+      toast.error('Nothing to undo')
       return
     }
     restoreSnapshot()
-    toast.success('Last change retracted')
+    toast.success('Last mark undone')
   }
 
   const eraseRecord = () => {
@@ -1268,7 +1236,7 @@ function DesktopDataShelf() {
           <Upload className="h-4 w-4" /><span><strong>Restore backup</strong><small>Bring a saved record back</small></span>
         </button>
         <button type="button" onClick={() => { hapticLight(); retractLastChange() }} className="desktop-data-action" disabled={!undoSnapshot}>
-          <Undo2 className="h-4 w-4" /><span><strong>Retract last change</strong><small>{undoSnapshot ? 'A safety net is ready.' : 'No recent change to retract.'}</small></span>
+          <Undo2 className="h-4 w-4" /><span><strong>Undo last mark</strong><small>{undoSnapshot ? 'A safety net is ready.' : 'No mark to undo.'}</small></span>
         </button>
         <button type="button" onClick={() => { hapticLight(); eraseRecord() }} className="desktop-data-action" data-tone="danger">
           <Trash2 className="h-4 w-4" /><span><strong>Erase record</strong><small>Only when you are certain</small></span>

@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { useAppUI } from './app-ui-context'
-import { useTrackerStore } from '@/lib/store'
+import { ExpressivePageHeader } from './expressive-primitives'
 import { useTheme } from 'next-themes'
 import { hapticLight } from './ripple'
 import {
@@ -18,11 +18,18 @@ import {
   Compass,
 } from 'lucide-react'
 
+const subscribeToNothing = () => () => {}
+const getMountedSnapshot = () => true
+const getServerMountedSnapshot = () => false
+
 export function MoreView() {
   const ui = useAppUI()
   const { resolvedTheme, setTheme } = useTheme()
-  const [mounted, setMounted] = React.useState(false)
-  React.useEffect(() => setMounted(true), [])
+  const mounted = React.useSyncExternalStore(
+    subscribeToNothing,
+    getMountedSnapshot,
+    getServerMountedSnapshot,
+  )
   const isLight = mounted && resolvedTheme === 'light'
 
   const handle = (fn: () => void) => {
@@ -42,8 +49,13 @@ export function MoreView() {
   ]
 
   return (
-    <div className="px-4 pb-4">
-      <h1 className="m3-headline-small mb-4 px-1 text-on-surface">More</h1>
+    <div className="more-view px-4 pb-4">
+      <ExpressivePageHeader
+        className="more-page-header mb-4"
+        eyebrow="Your private toolkit"
+        title="More"
+        description="Tools, reflections, and settings for your practice."
+      />
       <div className="m3-card p-2">
         {items.map((item, idx) => (
           <React.Fragment key={item.label}>

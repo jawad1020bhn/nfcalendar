@@ -4,6 +4,7 @@ import * as React from 'react'
 import { useTrackerStore, escalateSlips } from '@/lib/store'
 import {
   calculateStats,
+  getEntriesInWindow,
   getAllStreakLengths,
   extractNoteTags,
   getNextMilestone,
@@ -19,10 +20,12 @@ import {
 import { type DayState, MONTHS_SHORT } from '@/lib/tracker/types'
 import type { Reflection } from '@/lib/tracker/types'
 import { formatDateStr, parseDateStr } from '@/lib/tracker/dates'
+import { createBackupJson, parseBackupJson } from '@/lib/tracker/backup'
 
 type Entries = Record<string, DayState>
 import { useAppUI } from './app-ui-context'
 import { EmptyStats } from './expressive'
+import { ExpressivePageHeader } from './expressive-primitives'
 import { InfoDot, Tooltip } from './tooltip'
 import { cn } from '@/lib/utils'
 import {
@@ -70,22 +73,16 @@ export function StatsView() {
   const windowedEntries = React.useMemo(() => {
     if (timeWindow === 'all') return entries
     const days = timeWindow === '30d' ? 30 : 90
-    const cutoff = new Date()
-    cutoff.setHours(0, 0, 0, 0)
-    cutoff.setDate(cutoff.getDate() - days)
-    const cutoffStr = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`
-    const filtered: Entries = {}
-    for (const [d, st] of Object.entries(entries)) {
-      if (d >= cutoffStr) filtered[d] = st
-    }
-    return filtered
+    return getEntriesInWindow(entries, days)
   }, [entries, timeWindow])
 
-  const stats = React.useMemo(() => calculateStats(windowedEntries, notes), [windowedEntries, notes])
+  // Streak and lifetime summary metrics should not shrink when a chart window changes.
+  const stats = React.useMemo(() => calculateStats(entries, notes), [entries, notes])
+  const windowStats = React.useMemo(() => calculateStats(windowedEntries, notes), [windowedEntries, notes])
 
   const handleExport = () => {
     const data = useTrackerStore.getState().exportData()
-    const blob = new Blob([JSON.stringify({ ...data, exportedAt: new Date().toISOString(), version: 2 }, null, 2)], { type: 'application/json' })
+    const blob = new Blob([createBackupJson(data)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -100,17 +97,22 @@ export function StatsView() {
     const file = e.target.files?.[0]
     if (!file) return
     const reader = new FileReader()
+    const input = e.currentTarget
+    const resetInput = () => { input.value = '' }
     reader.onload = () => {
       try {
-        const data = JSON.parse(reader.result as string)
+        const data = parseBackupJson(reader.result as string)
         importData(data)
         toast.success('Backup restored')
       } catch {
         toast.error('Could not read that file')
+      } finally {
+        resetInput()
       }
     }
+    reader.onerror = () => { toast.error('Could not read that file'); resetInput() }
+    reader.onabort = () => { toast.error('Could not read that file'); resetInput() }
     reader.readAsText(file)
-    e.target.value = ''
   }
 
   const handleReset = () => {
@@ -121,9 +123,9 @@ export function StatsView() {
   }
 
   const handleUndo = () => {
-    if (!undoSnapshot) { toast.error('Nothing to retract'); return }
+    if (!undoSnapshot) { toast.error('Nothing to undo'); return }
     restoreSnapshot()
-    toast.success('Last change retracted')
+    toast.success('Last mark undone')
   }
 
   // Brief skeleton shimmer while stats for the new window settle.
@@ -138,29 +140,28 @@ export function StatsView() {
   const hasRatings = Object.keys(ratings).length > 0
 
   return (
-    <div className="space-y-4 px-4 pb-4 pt-2">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="m3-title-large text-on-surface">Your progress</h1>
-          <p className="mt-0.5 flex items-center gap-1 m3-label-small text-on-surface-variant">
-            <ShieldCheck className="h-3 w-3" />
-            Private — stays on this device
-          </p>
-        </div>
-        <div className="m3-segmented shrink-0">
-          {(['all', '90d', '30d'] as const).map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              onClick={() => setTimeWindow(opt)}
-              className={cn('m3-segmented-btn', timeWindow === opt && 'm3-segmented-btn-selected')}
-            >
-              {opt === 'all' ? 'All' : opt.toUpperCase()}
-            </button>
-          ))}
-        </div>
-      </div>
+    <div className="stats-view space-y-4 px-4 pb-4 pt-2">
+      <ExpressivePageHeader
+        className="stats-page-header"
+        eyebrow="Progress · Private on this device"
+        title="Your progress"
+        description={`Current run and best streak stay lifetime. Period-labeled summaries and range-based trends follow this selection (${WINDOW_LABEL[timeWindow]}).`}
+        trailing={(
+          <div className="m3-segmented stats-period-controls shrink-0" role="group" aria-label="Stats time range">
+            {(['all', '90d', '30d'] as const).map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => setTimeWindow(opt)}
+                aria-pressed={timeWindow === opt}
+                className={cn('m3-segmented-btn', timeWindow === opt && 'm3-segmented-btn-selected')}
+              >
+                {opt === 'all' ? 'All' : opt.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        )}
+      />
 
       {/* Empty state when no data */}
       {stats.totalMarks === 0 && (
@@ -195,7 +196,7 @@ export function StatsView() {
             <div className="space-y-4 lg:columns-2 lg:gap-4 lg:space-y-0 lg:[&>*]:mb-4 lg:[&>*]:break-inside-avoid">
               <MomentumCard entries={entries} />
 
-              <GlanceGrid stats={stats} timeWindow={timeWindow} />
+              <GlanceGrid stats={stats} windowStats={windowStats} timeWindow={timeWindow} />
 
               <CheckInStreak entries={entries} />
 
@@ -238,7 +239,7 @@ export function StatsView() {
         </p>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={handleUndo} disabled={!undoSnapshot} className="m3-btn-outlined disabled:opacity-40">
-            <Undo2 className="h-4 w-4" /> Retract
+            <Undo2 className="h-4 w-4" /> Undo mark
           </button>
           <button type="button" onClick={ui.openPoster} className="m3-btn-outlined">
             <ImageIcon className="h-4 w-4" /> Poster
@@ -314,12 +315,13 @@ function HeroStreak({ stats }: { stats: Stats }) {
           style={{ background: 'var(--surface-container)' }}
         >
           <span className="stat-numeral-m3 text-6xl text-primary">{streak}</span>
-          <span className="m3-label-small text-on-surface-variant">{streak === 1 ? 'day clean' : 'days clean'}</span>
+          <span className="m3-label-small text-on-surface-variant">{streak === 1 ? 'day in run' : 'days in run'}</span>
         </div>
       </div>
 
       {/* Narrative */}
       <div className="max-w-[18rem]">
+        <p className="mb-2 m3-body-small text-on-surface-variant">This run counts clean and slip marks; one unmarked day may be bridged.</p>
         {streak > 0 ? (
           <>
             <p className="m3-title-medium text-on-surface">You&apos;re on a streak</p>
@@ -362,33 +364,33 @@ function HeroStreak({ stats }: { stats: Stats }) {
 // 2. At-a-glance — the four positive anchor numbers
 // ----------------------------------------------------------------
 
-function GlanceGrid({ stats, timeWindow }: { stats: Stats; timeWindow: TimeWindow }) {
+function GlanceGrid({ stats, windowStats, timeWindow }: { stats: Stats; windowStats: Stats; timeWindow: TimeWindow }) {
   return (
     <div className="grid grid-cols-2 gap-3">
       <StatCard
-        label="Best streak"
+        label="Lifetime best"
         value={`${stats.bestStreak}`}
         unit="days"
         accent="gold"
-        info="The longest clean run you've ever logged. Proof you can do this."
+        info="Your longest run under this app's policy: slip marks count in the run and one unmarked day may be bridged."
       />
       <StatCard
-        label="Days kept"
-        value={`${stats.successCount}`}
-        unit={stats.successCount === 1 ? 'day' : 'days'}
+        label={`Days kept · ${WINDOW_LABEL[timeWindow]}`}
+        value={`${windowStats.successCount}`}
+        unit={windowStats.successCount === 1 ? 'day' : 'days'}
         accent="success"
         info="Total clean days you've marked. Cumulative effort — gaps don't erase it."
       />
       <StatCard
-        label="Typical streak"
-        value={stats.averageStreak === 0 ? '—' : `${stats.averageStreak}`}
-        unit={stats.averageStreak === 1 ? 'day' : 'days'}
-        info="Average length of your clean runs. A steady baseline to grow from."
+        label={`Typical · ${WINDOW_LABEL[timeWindow]}`}
+        value={windowStats.averageStreak === 0 ? '—' : `${windowStats.averageStreak}`}
+        unit={windowStats.averageStreak === 1 ? 'day' : 'days'}
+        info="Average length of runs under this app's policy: slip marks count and one unmarked day may be bridged."
       />
       <StatCard
-        label="Days tracked"
-        value={`${stats.totalMarks}`}
-        unit={stats.totalMarks === 1 ? 'day' : 'days'}
+        label={`Tracked · ${WINDOW_LABEL[timeWindow]}`}
+        value={`${windowStats.totalMarks}`}
+        unit={windowStats.totalMarks === 1 ? 'day' : 'days'}
         info={`Days you've logged (${WINDOW_LABEL[timeWindow]}). Tracking itself builds awareness.`}
       />
     </div>
@@ -829,7 +831,7 @@ function StreakGrowth({ entries }: { entries: Entries }) {
   const lengths = getAllStreakLengths(entries)
   if (lengths.length < 2) {
     return (
-      <SectionCard title="Your longer arc" info="Compares your earlier clean runs to your more recent ones to see if streaks are lengthening.">
+      <SectionCard title="Your longer arc" info="Compares earlier and more recent runs under the app's streak policy; slip marks count and one unmarked day may be bridged.">
         <p className="m3-body-small text-on-surface-variant">Finish a couple of streaks and this will show whether your runs are getting longer over time.</p>
       </SectionCard>
     )
@@ -850,7 +852,7 @@ function StreakGrowth({ entries }: { entries: Entries }) {
 
   const caption =
     trend === 'up'
-      ? 'Your clean runs are getting longer.'
+      ? 'Your runs are getting longer.'
       : trend === 'down'
         ? 'Recent runs are a little shorter. No verdict here — just a signal to notice what shifted.'
         : 'Your runs are holding steady.'
@@ -858,7 +860,7 @@ function StreakGrowth({ entries }: { entries: Entries }) {
   return (
     <SectionCard
       title="Your longer arc"
-      info="Each point is one completed clean run. The shape shows whether your streaks are trending longer over time."
+      info="Each point is one completed run under this app's policy; slip marks count and one unmarked day may be bridged."
       microcopy={caption}
     >
       <div className="mb-3 flex items-center justify-between">
@@ -982,12 +984,13 @@ function DayBreakdown({ entries }: { entries: Entries }) {
       }
     >
       {/* Window selector */}
-      <div className="m3-segmented mb-3 w-full">
+      <div className="m3-segmented stats-breakdown-controls mb-3 w-full" role="group" aria-label="Day breakdown range">
         {(['all', '30d', '60d', '90d'] as const).map((opt) => (
           <button
             key={opt}
             type="button"
             onClick={() => setBalanceWindow(opt)}
+            aria-pressed={balanceWindow === opt}
             className={cn('m3-segmented-btn flex-1 justify-center', balanceWindow === opt && 'm3-segmented-btn-selected')}
           >
             {opt === 'all' ? 'All' : opt.toUpperCase()}
