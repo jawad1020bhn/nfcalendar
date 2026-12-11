@@ -432,22 +432,22 @@ function DayDetailCard({
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="calendar-day-actions grid grid-cols-3 gap-2 max-[359px]:grid-cols-1">
         <button type="button" onClick={() => { hapticSuccess(); setDay(selectedDate, 1) }}
           aria-pressed={selectedEntry === 1}
-          className={cn('m3-pill-btn', selectedEntry === 1 ? 'm3-pill-btn-success' : 'm3-pill-btn-outlined')} style={{ minHeight: '48px' }}>
+          className={cn('m3-pill-btn min-w-0 gap-1 px-1.5 text-xs', selectedEntry === 1 ? 'm3-pill-btn-success' : 'm3-pill-btn-outlined')} style={{ minHeight: '48px' }}>
           <Check className="h-4 w-4" /> Clean
         </button>
         <button type="button"
           onClick={() => { if (canSlipSelected) { hapticSuccess(); setDay(selectedDate, 2) } }}
           disabled={!canSlipSelected}
           aria-pressed={selectedEntry === 2}
-          className={cn('m3-pill-btn', selectedEntry === 2 ? 'm3-pill-btn-slip' : 'm3-pill-btn-outlined', !canSlipSelected && 'opacity-40 cursor-not-allowed')} style={{ minHeight: '48px' }}>
+          className={cn('m3-pill-btn min-w-0 gap-1 px-1.5 text-xs', selectedEntry === 2 ? 'm3-pill-btn-slip' : 'm3-pill-btn-outlined', !canSlipSelected && 'opacity-40 cursor-not-allowed')} style={{ minHeight: '48px' }}>
           <Minus className="h-4 w-4" /> {canSlipSelected ? 'Slip' : 'Locked'}
         </button>
         <button type="button" onClick={() => { hapticSuccess(); setDay(selectedDate, 3) }}
           aria-pressed={selectedEntry === 3}
-          className={cn('m3-pill-btn', selectedEntry === 3 ? 'm3-pill-btn-danger' : 'm3-pill-btn-outlined')} style={{ minHeight: '48px' }}>
+          className={cn('m3-pill-btn min-w-0 gap-1 px-1.5 text-xs', selectedEntry === 3 ? 'm3-pill-btn-danger' : 'm3-pill-btn-outlined')} style={{ minHeight: '48px' }}>
           <X className="h-4 w-4" /> Relapse
         </button>
       </div>

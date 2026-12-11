@@ -70,6 +70,7 @@ export function TodayView() {
           <QuickMarkBtn label={canSlip ? 'Slip' : 'Locked'} active={todayState === 2} activeBg="var(--slip)" onClick={() => canSlip && handleMark(2)} icon={<Minus className="h-4 w-4" />} disabled={!canSlip} />
           <HoldConfirmBtn label="Relapse" active={todayState === 3} activeBg="var(--fail)" onConfirm={() => handleMark(3)} icon={<X className="h-4 w-4" />} />
         </div>
+        <span id="today-relapse-hint" className="sr-only">Hold this button for half a second, or hold Enter or Space, to mark relapse. Releasing early cancels.</span>
         {!canSlip && <p className="mt-2 text-center m3-label-small text-on-surface-variant">Slip is unavailable for 7 days after a slip or relapse.</p>}
         {todayState !== 0 && (
           <button type="button" onClick={() => { hapticLight(); clearDay(todayStr) }} className="m3-btn-text mx-auto mt-2 flex text-xs">
@@ -233,6 +234,7 @@ function QuickMarkBtn({ label, active, activeBg, onClick, icon, disabled }: { la
       type="button"
       onClick={onClick}
       disabled={disabled}
+      aria-pressed={active}
       className={cn(
         'm3-shape-morph flex h-16 flex-col items-center justify-center gap-2 border-2 m3-label-large',
         active ? 'border-transparent text-on-surface' : 'border-outline-variant text-on-surface-variant',
@@ -251,9 +253,15 @@ function HoldConfirmBtn({ label, active, activeBg, onConfirm, icon }: { label: s
   const [holding, setHolding] = React.useState(false)
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  React.useEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current)
+  }, [])
+
   const startHold = () => {
+    if (timerRef.current) clearTimeout(timerRef.current)
     setHolding(true)
     timerRef.current = setTimeout(() => {
+      timerRef.current = null
       setHolding(false)
       onConfirm()
     }, 500)
@@ -262,6 +270,21 @@ function HoldConfirmBtn({ label, active, activeBg, onConfirm, icon }: { label: s
   const cancelHold = () => {
     setHolding(false)
     if (timerRef.current) clearTimeout(timerRef.current)
+    timerRef.current = null
+  }
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) {
+      event.preventDefault()
+      startHold()
+    }
+  }
+
+  const handleKeyUp = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      cancelHold()
+    }
   }
 
   return (
@@ -271,6 +294,11 @@ function HoldConfirmBtn({ label, active, activeBg, onConfirm, icon }: { label: s
       onPointerUp={cancelHold}
       onPointerLeave={cancelHold}
       onPointerCancel={cancelHold}
+      onKeyDown={handleKeyDown}
+      onKeyUp={handleKeyUp}
+      onBlur={cancelHold}
+      aria-pressed={active}
+      aria-describedby="today-relapse-hint"
       className={cn(
         'hold-confirm-btn m3-shape-morph flex h-16 flex-col items-center justify-center gap-2 border-2 m3-label-large select-none',
         active ? 'border-transparent text-on-surface' : 'border-outline-variant text-on-surface-variant',
